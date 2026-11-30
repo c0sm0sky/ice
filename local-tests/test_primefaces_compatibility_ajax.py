@@ -113,6 +113,36 @@ def main():
                   label, f"HTTP {response.status}; {body[:220]!r}")
             page.wait_for_timeout(250)
 
+        def paginate_ajax(label, control):
+            table_id = "mainForm:coverageUsersTable"
+            page.evaluate("""() => {
+                window.__paginationCompleted = false;
+                jQuery(document).one('pfAjaxComplete', () => { window.__paginationCompleted = true; });
+            }""")
+
+            def is_page_response(response):
+                request = response.request
+                if request.method != "POST" or request.headers.get("faces-request", "").lower() != "partial/ajax":
+                    return False
+                fields = parse_qs(request.post_data or "")
+                return fields.get("jakarta.faces.source", fields.get("javax.faces.source", [])) == [table_id]
+
+            with page.expect_response(is_page_response, timeout=10_000) as response_info:
+                control.click()
+            response = response_info.value
+            page.wait_for_function("() => window.__paginationCompleted === true")
+            body = response.text()
+            visible = page.locator("body").inner_text()
+            check(response.status == 200 and "<partial-response" in body
+                  and "Error processing request" not in visible
+                  and "Server Internal Error" not in visible,
+                  label, f"HTTP {response.status}; {body[:220]!r}")
+            current = urlsplit(page.url)
+            check(current.path.rstrip("/") == urlsplit(base_url).path.rstrip("/")
+                  and not current.query and not current.fragment,
+                  label + " keeps clean application URL", page.url)
+            return parse_qs(response.request.post_data or "")
+
         def check_link_style(selector, label):
             link = page.locator(selector).first
             styled = link.count() == 1 and link.evaluate("""e => {
@@ -265,11 +295,16 @@ def main():
 
             check(page.locator('#mainForm\\:requiredField').input_value() == "", "required field remains empty during table actions")
             first_page = sorted_logins
-            ajax("next table page AJAX", page.locator(ACTION_SELECTORS["coverage_next_page"]))
+            paginator = page.locator('#mainForm\\:coverageUsersTable_paginator_bottom')
+            check(paginator.is_visible(), "PrimeFaces table paginator renders")
+            page_request = paginate_ajax("next table page AJAX", paginator.locator(".ui-paginator-next"))
             second_page = table_logins()
             check(first_page + second_page == ["admin", "bob", "alice"],
-                  "table sorts all rows by first name across pages", repr(first_page + second_page))
-            ajax("previous table page AJAX", page.locator(ACTION_SELECTORS["coverage_previous_page"]))
+                  "table sorts all rows by first name across pages",
+                  repr({"first": first_page, "second": second_page,
+                        "offset": page_request.get("mainForm:coverageUsersTable_first"),
+                        "request": page_request}))
+            paginate_ajax("previous table page AJAX", paginator.locator(".ui-paginator-prev"))
 
             page.locator(ACTION_SELECTORS["coverage_login_filter"]).fill("alice")
             ajax("filter table AJAX", page.locator(ACTION_SELECTORS["coverage_filter"]))
@@ -324,10 +359,13 @@ def main():
             check(table_logins() == ["alice"], "table filtering works after validation error")
             ajax("clear filter with validation error", page.locator(ACTION_SELECTORS["coverage_clear_filter"]))
             check(len(table_logins()) == 2, "clearing filters works after validation error")
-            invalid_page = page.locator('#mainForm\\:coveragePageStatus').inner_text()
-            ajax("paginate with validation error", page.locator(ACTION_SELECTORS["coverage_next_page"]))
-            check(page.locator('#mainForm\\:coveragePageStatus').inner_text() != invalid_page,
-                  "pagination works after required field validation error")
+            first_page_after_error = table_logins()
+            paginate_ajax("paginate with validation error", paginator.locator(".ui-paginator-next"))
+            second_page_after_error = table_logins()
+            check(len(first_page_after_error) == 2 and len(second_page_after_error) == 1
+                  and first_page_after_error != second_page_after_error,
+                  "pagination changes table rows after required field validation error",
+                  repr((first_page_after_error, second_page_after_error)))
             page.locator('[id="mainForm:requiredField"]').fill("wymagane")
             ajax("valid required field submission", validate)
             check("Pole zostało poprawnie sprawdzone." in page.locator("body").inner_text(),

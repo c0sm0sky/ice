@@ -75,7 +75,8 @@ class PartialSubmitPhaseListenerTest {
             render.clear();
             when(legacy.getAttributes()).thenReturn(Map.of("icePartialSubmit", true, "immediate", true));
             listener.afterPhase(event);
-            assertEquals(List.of("form:legacy"), execute);
+            assertEquals(List.of("form"), execute,
+                    "ICE partialSubmit processes the enclosing form even when the source is immediate");
             assertEquals(List.of("form"), render);
         }
     }

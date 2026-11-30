@@ -27,7 +27,7 @@ class MigrateIcefacesTableSortingTest implements RewriteTest {
             </ice:column>
           </ice:dataTable>
           """, """
-          <ice:dataTable var="row">
+          <ice:dataTable var="row" sortMode="single">
             <ice:column sortBy="#{row.login}">
               <f:facet name="header">
                 <ice:outputText value="Login"/>
@@ -65,6 +65,7 @@ class MigrateIcefacesTableSortingTest implements RewriteTest {
           class OrderBean {
               private String orderFilter;
               public void setOrderFilter(String value) { this.orderFilter = value; }
+              public String getOrderFilter() { return orderFilter; }
               public List<String> getFilteredOrders() {
                   List<String> results = List.of(orderFilter);
                   return results;
@@ -79,17 +80,48 @@ class MigrateIcefacesTableSortingTest implements RewriteTest {
               private List<String> filteredOrdersCache;
               private String orderFilter;
               public void setOrderFilter(String value) {
-                  // Unieważnia cache po zmianie filtrów lub danych tabeli.
-                  filteredOrdersCache = null; this.orderFilter = value; }
+                  // Unieważnia cache po zmianie danych tabeli.
+                  if (!java.util.Objects.equals(this.orderFilter, value)) filteredOrdersCache = null; this.orderFilter = value; }
+              public String getOrderFilter() { return orderFilter; }
               public List<String> getFilteredOrders() {
                   List<String> results = List.of(orderFilter);
                   // Zachowuje tę samą listę, aby sortowanie PrimeFaces pozostało w modelu.
                   return filteredOrdersCache == null ? (filteredOrdersCache = results) : filteredOrdersCache;
               }
               public String applyFilter() {
-                  // Unieważnia cache po zmianie filtrów lub danych tabeli.
+                  // Unieważnia cache po zmianie danych tabeli.
                   filteredOrdersCache = null; return null; }
           }
           """));
+    }
+
+    @Test
+    void cachesPaginatedModelsSoSortingSurvivesPageRequests() {
+        rewriteRun(spec -> spec.typeValidationOptions(TypeValidation.none()),
+                xml("<root><ice:dataTable id=\"orders\" value=\"#{orderBean.filteredOrders}\"/><ice:dataPaginator for=\"orders\" paginator=\"true\"/></root>"),
+                java("""
+                  import java.util.List;
+                  class OrderBean {
+                      private String filter;
+                      public void setFilter(String filter) { this.filter = filter; }
+                      public List<String> getFilteredOrders() {
+                          List<String> results = List.of(filter, "second", "third");
+                          return results;
+                      }
+                  }
+                  """, """
+                  import java.util.List;
+                  class OrderBean {
+                      // Cache stabilnej listy tabeli dodany podczas migracji ICEfaces -> PrimeFaces.
+                      private List<String> filteredOrdersCache;
+                      private String filter;
+                      public void setFilter(String filter) { this.filter = filter; }
+                      public List<String> getFilteredOrders() {
+                          List<String> results = List.of(filter, "second", "third");
+                          // Zachowuje tę samą listę, aby sortowanie PrimeFaces pozostało w modelu.
+                          return filteredOrdersCache == null ? (filteredOrdersCache = results) : filteredOrdersCache;
+                      }
+                  }
+                  """));
     }
 }

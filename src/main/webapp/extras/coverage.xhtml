@@ -143,7 +143,7 @@
             <section class="compatibility-card compatibility-card-wide">
               <h2>Tabela i panele</h2>
               <ice:panelGroup styleClass="compatibility-table-wrap">
-                <ice:dataTable id="coverageTable" value="#{componentsBean.coverageUsers}" var="row" rows="#{componentsBean.coveragePageSize}"
+                <ice:dataTable id="coverageUsersTable" value="#{componentsBean.coverageUsers}" var="row" rows="#{componentsBean.coveragePageSize}"
                                first="#{componentsBean.coverageFirstRow}" sortColumn="#{componentsBean.coverageSortColumn}"
                                sortAscending="#{componentsBean.coverageSortAscending}" styleClass="compatibility-table">
                   <ice:column>
@@ -183,16 +183,16 @@
                     <ice:outputText value="#{row.nazwisko}"/>
                   </ice:column>
                 </ice:dataTable>
+                <ice:dataPaginator id="coveragePaginator" for="coverageUsersTable" paginator="true"
+                                   paginatorMaxPages="5" styleClass="compatibility-pagination">
+                  <f:facet name="first"><ice:outputText value="Pierwsza"/></f:facet>
+                  <f:facet name="previous"><ice:outputText value="Poprzednia"/></f:facet>
+                  <f:facet name="next"><ice:outputText value="Następna"/></f:facet>
+                  <f:facet name="last"><ice:outputText value="Ostatnia"/></f:facet>
+                </ice:dataPaginator>
                 <div class="compatibility-filter-actions">
                   <ice:commandButton id="coverageFilter" value="Filtruj" action="#{componentsBean.applyCoverageUserFilter}" partialSubmit="true"/>
                   <ice:commandButton id="coverageClearFilter" value="Wyczyść" action="#{componentsBean.clearCoverageUserFilter}" partialSubmit="true"/>
-                </div>
-                <div class="compatibility-pagination">
-                  <ice:commandButton id="coveragePreviousPage" value="Poprzednia" action="#{componentsBean.previousCoveragePage}"
-                                     partialSubmit="true" immediate="true" disabled="#{componentsBean.coveragePreviousPageDisabled}"/>
-                  <ice:outputText id="coveragePageStatus" value="Strona #{componentsBean.coveragePageNumber} z #{componentsBean.coveragePageCount}"/>
-                  <ice:commandButton id="coverageNextPage" value="Następna" action="#{componentsBean.nextCoveragePage}"
-                                     partialSubmit="true" immediate="true" disabled="#{componentsBean.coverageNextPageDisabled}"/>
                 </div>
               </ice:panelGroup>
               <div class="compatibility-examples">

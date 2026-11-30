@@ -50,7 +50,8 @@ public final class MigrateIcefacesTableSorting extends Recipe {
                 Xml.Tag updated = super.visitTag(tag, ctx);
                 String name = localName(updated.getName());
                 if ("dataTable".equals(name)) {
-                    return withoutAttributes(updated, "sortColumn", "sortAscending");
+                    updated = withoutAttributes(updated, "sortColumn", "sortAscending");
+                    return hasSortByColumn(updated) ? withAttribute(updated, "sortMode", "single") : updated;
                 }
                 if (!"column".equals(name)) return updated;
 
@@ -71,6 +72,13 @@ public final class MigrateIcefacesTableSorting extends Recipe {
         };
     }
 
+    private static boolean hasSortByColumn(Xml.Tag table) {
+        if (table.getContent() == null) return false;
+        return table.getContent().stream().filter(Xml.Tag.class::isInstance).map(Xml.Tag.class::cast)
+                .anyMatch(column -> "column".equals(localName(column.getName()))
+                        && attribute(column, "sortBy") != null);
+    }
+
     private static Xml.Tag withoutAttributes(Xml.Tag tag, String... names) {
         List<Xml.Attribute> attributes = new ArrayList<>(tag.getAttributes().size());
         boolean changed = false;
@@ -85,7 +93,10 @@ public final class MigrateIcefacesTableSorting extends Recipe {
         List<Xml.Attribute> attributes = new ArrayList<>(tag.getAttributes().size() + 1);
         Xml.Attribute existing = null;
         for (Xml.Attribute attribute : tag.getAttributes()) {
-            if (name.equals(localName(attribute.getKeyAsString()))) existing = attribute;
+            if (name.equals(localName(attribute.getKeyAsString()))) {
+                if (value.equals(attribute.getValue().getValue())) return tag;
+                existing = attribute;
+            }
             else attributes.add(attribute);
         }
         Xml.Attribute replacement = Xml.Tag.build("<column " + name + "=\"" + escape(value) + "\"/>")
@@ -189,7 +200,6 @@ public final class MigrateIcefacesTableSorting extends Recipe {
                         if (id != null && className != null) index.beanClasses.put(id, className);
                     }
                     if (!"dataTable".equals(localName(updated.getName()))) return updated;
-
                     Matcher model = EL.matcher(attribute(updated, "value") == null ? "" : attribute(updated, "value"));
                     if (!model.matches()) return updated;
                     String bean = model.group(1);
@@ -272,10 +282,11 @@ public final class MigrateIcefacesTableSorting extends Recipe {
                         if (getter == null || !returnsComputedLocal(getter)) continue;
                         String cacheName = cacheName(binding);
                         if (updated.getBody().printTrimmed(getCursor()).contains(cacheName)) continue;
-                        updated = (J.MethodDeclaration) JavaTemplate.builder(cacheName + " = null;")
+                        String invalidation = invalidationStatement(updated, owner, cacheName);
+                        updated = (J.MethodDeclaration) JavaTemplate.builder(invalidation)
                                 .contextSensitive().build().apply(getCursor(), updated.getBody().getCoordinates().firstStatement());
                         updated = commentFirstStatement(updated,
-                                "Unieważnia cache po zmianie filtrów lub danych tabeli.");
+                                "Unieważnia cache po zmianie danych tabeli.");
                     }
                     return updated;
                 }
@@ -304,6 +315,32 @@ public final class MigrateIcefacesTableSorting extends Recipe {
                     return declaration.getBody().getStatements().stream().filter(J.MethodDeclaration.class::isInstance)
                             .map(J.MethodDeclaration.class::cast).filter(method -> name.equals(method.getSimpleName()))
                             .findFirst().orElse(null);
+                }
+
+                private String invalidationStatement(J.MethodDeclaration method, J.ClassDeclaration owner, String cacheName) {
+                    if (!method.getSimpleName().startsWith("set") || method.getParameters().size() != 1) {
+                        return cacheName + " = null;";
+                    }
+                    Matcher parameter = Pattern.compile(".*\\s+([\\w$]+)$")
+                            .matcher(method.getParameters().getFirst().printTrimmed(getCursor()));
+                    if (!parameter.matches()) return cacheName + " = null;";
+
+                    String property = decapitalize(method.getSimpleName().substring(3));
+                    String currentValue = null;
+                    if (hasField(owner, property)) {
+                        currentValue = "this." + property;
+                    } else {
+                        String getter = "get" + capitalize(property);
+                        J.MethodDeclaration accessor = findMethod(owner, getter);
+                        if (accessor == null || !accessor.getParameters().isEmpty()) {
+                            getter = "is" + capitalize(property);
+                            accessor = findMethod(owner, getter);
+                        }
+                        if (accessor != null && accessor.getParameters().isEmpty()) currentValue = getter + "()";
+                    }
+                    if (currentValue == null) return cacheName + " = null;";
+                    return "if (!java.util.Objects.equals(" + currentValue + ", "
+                            + parameter.group(1) + ")) " + cacheName + " = null;";
                 }
 
                 private boolean returnsComputedLocal(J.MethodDeclaration method) {
@@ -365,6 +402,10 @@ public final class MigrateIcefacesTableSorting extends Recipe {
         private static String capitalize(String value) {
             return value.isEmpty() ? value : Character.toUpperCase(value.charAt(0)) + value.substring(1);
         }
+
+                private static String decapitalize(String value) {
+                    return java.beans.Introspector.decapitalize(value);
+                }
     }
 
     private static final class BindingIndex {

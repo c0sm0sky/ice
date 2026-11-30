@@ -54,14 +54,11 @@ public class PartialSubmitPhaseListener implements PhaseListener {
         while (form != null && !(form instanceof UIForm)) form = form.getParent();
         if (form == null) return;
         PartialViewContext partial = context.getPartialViewContext();
-        boolean immediate = Boolean.parseBoolean(String.valueOf(source[0].getAttributes().get("immediate")));
-        partial.getExecuteIds().add((immediate ? source[0] : form).getClientId(context));
+        partial.getExecuteIds().add(form.getClientId(context));
         partial.getRenderIds().add(form.getClientId(context));
-        if (!immediate) {
-            Map<UIInput, Required> changed = new IdentityHashMap<>();
-            disableRequired(form, source[0], changed);
-            context.getExternalContext().getRequestMap().put(KEY, changed);
-        }
+        Map<UIInput, Required> changed = new IdentityHashMap<>();
+        disableRequired(form, source[0], changed);
+        context.getExternalContext().getRequestMap().put(KEY, changed);
     }
 
     private void disableRequired(UIComponent component, UIComponent source, Map<UIInput, Required> changed) {
@@ -117,8 +114,7 @@ public class PartialSubmitPhaseListener implements PhaseListener {
             if (event == null || !holder.getEventNames().contains(event)) return VisitResult.ACCEPT;
             if (!holder.getClientBehaviors().getOrDefault(event, java.util.List.of()).isEmpty()) return VisitResult.ACCEPT;
             AjaxBehavior behavior = (AjaxBehavior) context.getApplication().createBehavior(AjaxBehavior.BEHAVIOR_ID);
-            boolean immediate = Boolean.parseBoolean(String.valueOf(component.getAttributes().get("immediate")));
-            behavior.setProcess(immediate ? "@this" : "@form");
+            behavior.setProcess("@form");
             behavior.setUpdate("@form");
             holder.addClientBehavior(event, behavior);
             component.getAttributes().put(GENERATED, true);

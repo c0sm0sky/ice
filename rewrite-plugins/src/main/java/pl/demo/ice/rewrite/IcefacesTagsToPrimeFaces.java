@@ -77,7 +77,6 @@ public final class IcefacesTagsToPrimeFaces extends Recipe {
     }
     /** Komponenty bez rzetelnego zamiennika jeden do jednego; migracja podaje wskazówkę ręcznej przebudowy. */
     private static final Map<String, String> MANUAL_MIGRATIONS = Map.ofEntries(
-            Map.entry("dataPaginator", "ustaw paginator i rows bezpośrednio na p:dataTable"),
             Map.entry("gMapControl", "przenieś ustawienia kontrolek do atrybutów/modelu p:gmap"),
             Map.entry("gMapDirection", "zastąp kierunki osobnym modelem i API mapy używanym przez p:gmap"),
             Map.entry("gMapGeoXml", "przenieś warstwy GeoXML do modelu mapy lub własnej warstwy JavaScript"),
@@ -163,6 +162,7 @@ public final class IcefacesTagsToPrimeFaces extends Recipe {
         });
         Set<String> unmappedTags = new LinkedHashSet<>(icefacesTags);
         unmappedTags.removeAll(mappings.keySet());
+        unmappedTags.remove("dataPaginator"); // MigrateIcefacesDataPaginator handles this structural mapping.
         if (!unmappedTags.equals(MANUAL_MIGRATIONS.keySet())) {
             Set<String> unclassified = new LinkedHashSet<>(unmappedTags);
             unclassified.removeAll(MANUAL_MIGRATIONS.keySet());
@@ -191,6 +191,7 @@ public final class IcefacesTagsToPrimeFaces extends Recipe {
         if (!tagsMigratedLater.contains("panelDivider")) recipes.add(new MigratePanelDivider());
         recipes.add(new MigrateLinkedComponents(!tagsMigratedLater.contains("menuPopup")));
         if (!tagsMigratedLater.contains("panelConfirmation")) recipes.add(new MigrateConfirmation());
+        recipes.add(new MigrateIcefacesDataPaginator());
         recipes.add(new MigrateIcefacesTableSorting());
         recipes.add(new org.openrewrite.xml.RemoveXmlTag(
                 "//*[local-name()='application']/*[local-name()='view-handler' and text()='com.icesoft.faces.facelets.D2DFaceletViewHandler']",
@@ -201,6 +202,7 @@ public final class IcefacesTagsToPrimeFaces extends Recipe {
                 partialSubmitListenerPackage, partialSubmitListenerPath, partialSubmitScriptPath, partialSubmitElVersion));
         Set<String> handledTags = new LinkedHashSet<>(mappings.keySet());
         handledTags.addAll(tagsMigratedLater);
+        handledTags.add("dataPaginator");
         recipes.add(new FailOnUnmappedIcefacesTags(handledTags));
         mappings.forEach((oldName, newName) -> recipes.add(
                 new ChangeTagName("//" + ICEFACES_PREFIX + ":" + oldName, newName)));

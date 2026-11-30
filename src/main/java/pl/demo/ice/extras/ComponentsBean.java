@@ -124,29 +124,11 @@ public class ComponentsBean {
         return results;
     }
 
-    public String previousCoveragePage() {
-        if (coveragePageIndex > 0) coveragePageIndex--;
-        return null;
-    }
-
-    public String nextCoveragePage() {
-        if (coveragePageIndex + 1 < getCoveragePageCount()) coveragePageIndex++;
-        return null;
-    }
-
-    public int getCoveragePageNumber() { return coveragePageIndex + 1; }
     public int getCoveragePageSize() { return COVERAGE_PAGE_SIZE; }
     public int getCoverageFirstRow() { return coveragePageIndex * COVERAGE_PAGE_SIZE; }
     public void setCoverageFirstRow(int firstRow) {
         coveragePageIndex = Math.max(0, firstRow) / COVERAGE_PAGE_SIZE;
     }
-    public boolean isCoveragePreviousPageDisabled() { return coveragePageIndex == 0; }
-    public boolean isCoverageNextPageDisabled() { return coveragePageIndex + 1 >= getCoveragePageCount(); }
-
-    public int getCoveragePageCount() {
-        return Math.max(1, (getFilteredCoverageUsers().size() + COVERAGE_PAGE_SIZE - 1) / COVERAGE_PAGE_SIZE);
-    }
-
     private static String normalizeFilter(String filter) {
         return filter == null ? "" : filter.trim().toLowerCase(Locale.ROOT);
     }

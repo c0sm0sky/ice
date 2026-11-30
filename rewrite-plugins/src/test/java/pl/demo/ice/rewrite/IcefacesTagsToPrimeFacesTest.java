@@ -38,8 +38,9 @@ class IcefacesTagsToPrimeFacesTest implements RewriteTest {
                 .toList();
 
         assertEquals(57, mappings.size());
-        assertEquals(73, recipeSteps.size());
+        assertEquals(74, recipeSteps.size());
         assertTrue(recipeSteps.stream().anyMatch(MigrateIcefacesTableSorting.class::isInstance));
+        assertTrue(recipeSteps.stream().anyMatch(MigrateIcefacesDataPaginator.class::isInstance));
         assertTrue(recipeSteps.stream().anyMatch(ChangeTagAttributeKey.class::isInstance));
         assertEquals(3, recipeSteps.stream().filter(ChangeTagAttribute.class::isInstance).count());
         ChangeTagAttribute primefacesNamespace = recipeSteps.stream()
@@ -66,11 +67,56 @@ class IcefacesTagsToPrimeFacesTest implements RewriteTest {
                 .map(mapping -> mapping.getElementName().substring("//ice:".length()))
                 .collect(java.util.stream.Collectors.toSet());
         var manual = IcefacesTagsToPrimeFaces.getManualMigrations().keySet();
-        assertEquals(22, manual.size());
+        assertEquals(21, manual.size());
         assertTrue(java.util.Collections.disjoint(migrated, manual));
         var classified = new java.util.HashSet<>(migrated);
         classified.addAll(manual);
+        classified.add("dataPaginator");
         assertEquals(IcefacesTagsToPrimeFaces.getIcefacesTagNames(), classified);
+    }
+
+    @Test
+    void movesPaginatorSettingsToItsReferencedTableAndRemovesIcePaginator() {
+        rewriteRun(spec -> spec.recipe(new IcefacesTagsToPrimeFaces(false)), xml(
+                """
+                <ui:composition xmlns:ice="http://www.icesoft.com/icefaces/component" xmlns:ui="jakarta.faces.facelets" xmlns:f="jakarta.faces.core">
+                  <ice:dataTable id="users" value="#{bean.users}" var="user" rows="2" first="#{bean.first}" styleClass="table-style">
+                    <ice:column/>
+                  </ice:dataTable>
+                  <ice:dataPaginator id="usersPager" for="users" paginator="true" paginatorMaxPages="5"
+                                     renderFacetsIfSinglePage="true" styleClass="pager-style">
+                    <f:facet name="first"><ice:outputText value="Pierwsza"/></f:facet>
+                    <f:facet name="previous"><ice:outputText value="Poprzednia"/></f:facet>
+                    <f:facet name="next"><ice:outputText value="Następna"/></f:facet>
+                    <f:facet name="last"><ice:outputText value="Ostatnia"/></f:facet>
+                  </ice:dataPaginator>
+                </ui:composition>
+                """,
+                """
+                <ui:composition xmlns:p="http://primefaces.org/ui" xmlns:ui="jakarta.faces.facelets" xmlns:f="jakarta.faces.core">
+                  <p:dataTable id="users" value="#{bean.users}" var="user" rows="2" styleClass="table-style" paginator="true" pageLinks="5" paginatorAlwaysVisible="true" paginatorPosition="bottom">
+                    <p:column/>
+                  </p:dataTable>
+                </ui:composition>
+                """
+        ));
+    }
+
+    @Test
+    void reportsMissingPaginatorTargetAndUnsupportedBehavior() {
+        var parser = org.openrewrite.xml.XmlParser.builder().build();
+        var recipe = new MigrateIcefacesDataPaginator();
+        var missingTable = parser.parse("<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\"><ice:dataPaginator for=\"missing\"/></root>")
+                .findFirst().orElseThrow();
+        var missingError = org.junit.jupiter.api.Assertions.assertThrows(org.openrewrite.internal.RecipeRunException.class,
+                () -> recipe.getVisitor().visit(missingTable, new org.openrewrite.InMemoryExecutionContext()));
+        assertTrue(missingError.getCause().getMessage().contains("dokładnie jedną ice:dataTable"));
+
+        var unsupported = parser.parse("<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\"><ice:dataTable id=\"users\"/><ice:dataPaginator for=\"users\" actionListener=\"#{bean.pageChanged}\"/></root>")
+                .findFirst().orElseThrow();
+        var unsupportedError = org.junit.jupiter.api.Assertions.assertThrows(org.openrewrite.internal.RecipeRunException.class,
+                () -> recipe.getVisitor().visit(unsupported, new org.openrewrite.InMemoryExecutionContext()));
+        assertTrue(unsupportedError.getCause().getMessage().contains("actionListener"));
     }
 
     @Test

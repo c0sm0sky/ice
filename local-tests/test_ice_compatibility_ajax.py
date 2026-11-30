@@ -232,11 +232,12 @@ def main():
 
             check(page.locator('[id="mainForm:requiredField"]').input_value() == "", "required field remains empty during table actions")
             first_page = sorted_logins
-            ajax("next table page AJAX", page.locator(ACTION_SELECTORS["coverage_next_page"]))
+            paginator = page.locator('[id="mainForm:coveragePaginator"]')
+            ajax("next table page AJAX", paginator.get_by_text("Następna", exact=True))
             second_page = table_logins()
             check(first_page + second_page == ["admin", "bob", "alice"],
                   "table sorts all rows by first name across pages", repr(first_page + second_page))
-            ajax("previous table page AJAX", page.locator(ACTION_SELECTORS["coverage_previous_page"]))
+            ajax("previous table page AJAX", paginator.get_by_text("Poprzednia", exact=True))
 
             page.locator(ACTION_SELECTORS["coverage_login_filter"]).fill("alice")
             ajax("filter table AJAX", page.locator(ACTION_SELECTORS["coverage_filter"]))
@@ -281,10 +282,13 @@ def main():
             check(table_logins() == ["alice"], "table filtering works after validation error")
             ajax("clear filter with validation error", page.locator(ACTION_SELECTORS["coverage_clear_filter"]))
             check(len(table_logins()) == 2, "clearing filters works after validation error")
-            invalid_page = page.locator('#mainForm\\:coveragePageStatus').inner_text()
-            ajax("paginate with validation error", page.locator(ACTION_SELECTORS["coverage_next_page"]))
-            check(page.locator('#mainForm\\:coveragePageStatus').inner_text() != invalid_page,
-                  "pagination works after required field validation error")
+            first_page_after_error = table_logins()
+            ajax("paginate with validation error", paginator.get_by_text("Następna", exact=True))
+            second_page_after_error = table_logins()
+            check(len(first_page_after_error) == 2 and len(second_page_after_error) == 1
+                  and first_page_after_error != second_page_after_error,
+                  "pagination changes table rows after required field validation error",
+                  repr((first_page_after_error, second_page_after_error)))
             page.locator('[id="mainForm:requiredField"]').fill("wymagane")
             ajax("valid required field submission", validate)
             check("Pole zostało poprawnie sprawdzone." in page.locator("body").inner_text(),

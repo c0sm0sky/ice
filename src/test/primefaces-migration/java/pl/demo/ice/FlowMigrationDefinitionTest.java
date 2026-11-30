@@ -138,9 +138,13 @@ class FlowMigrationDefinitionTest {
     }
 
     @Test
-    void migratedSortableTableKeepsAStableBeanList() throws Exception {
+    void migratedPaginatedTableUsesPrimeFacesPageState() throws Exception {
         String bean = Files.readString(Paths.get("primefaces-migrated/src/main/java/pl/demo/ice/extras/ComponentsBean.java"));
-        assertTrue(bean.contains("coverageUsersCache"), "sorting migration must add a stable list cache");
+        assertTrue(bean.contains("coverageUsersCache"), "PrimeFaces sorting must keep the computed list stable across page requests");
+        String coverage = Files.readString(Paths.get("primefaces-migrated/src/main/webapp/extras/coverage.xhtml"));
+        assertTrue(coverage.contains("paginator=\"true\""), "ICE dataPaginator must become native PrimeFaces pagination");
+        assertTrue(coverage.contains("sortMode=\"single\""), "ICE commandSortHeader must retain single-column sorting");
+        assertFalse(coverage.contains("first=\"#{componentsBean.coverageFirstRow}\""), "PrimeFaces must own its page offset");
         String userBean = Files.readString(Paths.get("primefaces-migrated/src/main/java/pl/demo/ice/UserBean.java"));
         assertFalse(userBean.contains("coverageLogin"), "component state must live outside UserBean");
         assertFalse(userBean.contains("reportNoteDraft"), "report state must live outside UserBean");

@@ -17,8 +17,6 @@ ACTION_SELECTORS = {
     "coverage_context_close": '[id$=":coverageContextClose"]',
     "coverage_filter": "#mainForm\\:coverageFilter",
     "coverage_clear_filter": "#mainForm\\:coverageClearFilter",
-    "coverage_previous_page": "#mainForm\\:coveragePreviousPage",
-    "coverage_next_page": "#mainForm\\:coverageNextPage",
     "coverage_login_filter": '[id$=":coverageLoginFilter"]',
     "coverage_first_name_filter": '[id$=":coverageFirstNameFilter"]',
     "coverage_last_name_filter": '[id$=":coverageLastNameFilter"]',
