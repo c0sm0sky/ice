@@ -224,11 +224,13 @@
       <id>primefaces-migration</id>
       <properties>
         <migration.java.version>25</migration.java.version>
-        <migration.primefaces.version>16.0.2</migration.primefaces.version>
-        <migration.spring.version>7.0.10</migration.spring.version>
-        <migration.spring-webflow.version>4.0.1</migration.spring-webflow.version>
-        <migration.hibernate.version>7.4.16.Final</migration.hibernate.version>
-        <migration.postgresql.version>42.7.14</migration.postgresql.version>
+        <migration.primefaces.version>16.0.3</migration.primefaces.version>
+        <migration.use-ice-partial-submit-attribute>true</migration.use-ice-partial-submit-attribute>
+        <migration.jakarta-el.version>6.0.0</migration.jakarta-el.version>
+        <migration.spring.version>7.0.11</migration.spring.version>
+        <migration.spring-webflow.version>4.0.2</migration.spring-webflow.version>
+        <migration.hibernate.version>7.4.17.Final</migration.hibernate.version>
+        <migration.postgresql.version>42.7.15</migration.postgresql.version>
         <migration.jakarta-faces.version>4.1.21</migration.jakarta-faces.version>
         <migration.jakarta-faces-api.version>4.1.2</migration.jakarta-faces-api.version>
         <migration.jakarta-servlet.version>6.1.0</migration.jakarta-servlet.version>
@@ -393,6 +395,7 @@
                       <arg value="${migration.work.dir}/pom.xml"/>
                       <arg value="-Dmaven.multiModuleProjectDirectory=${migration.work.dir}"/>
                       <arg value="-Dprimefaces.migration.staged=true"/>
+                      <arg value="-Dmigration.use-ice-partial-submit-attribute=${migration.use-ice-partial-submit-attribute}"/>
                       <arg value="-Pprimefaces-migration"/>
                       <arg value="rewrite:dryRunNoFork"/>
                     </exec>
@@ -431,11 +434,6 @@
                       <arg value="-p1"/>
                       <arg value="-i"/>
                       <arg value="${migration.work.dir}/target/rewrite/rewrite.patch"/>
-                    </exec>
-                    <exec executable="test" dir="${migration.work.dir}" failonerror="true">
-                      <arg value="!"/>
-                      <arg value="-s"/>
-                      <arg value="src/main/webapp/WEB-INF/faces-config.xml"/>
                     </exec>
                     <delete dir="${primefaces.migration.staging.dir}" quiet="true"/>
                     <copy todir="${primefaces.migration.staging.dir}">

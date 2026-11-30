@@ -188,6 +188,14 @@ def main():
             ):
                 check(page.locator(selector).count() > 0, f"component renders: {label}")
 
+            header_filters = all(page.locator(ACTION_SELECTORS[key]).evaluate("""input => {
+                const header = input.closest('.compatibility-column-header');
+                const style = header && getComputedStyle(header);
+                return !!header && !!header.closest('th') && style.display === 'flex'
+                    && style.flexDirection === 'column';
+            }""") for key in ("coverage_login_filter", "coverage_first_name_filter", "coverage_last_name_filter"))
+            check(header_filters, "column filters are stacked in their headers")
+
             def table_logins():
                 return [row.locator("td").nth(0).inner_text().strip()
                         for row in page.locator("table.iceDatTbl tr[class*='iceDatTblRow']").all()]
@@ -196,27 +204,106 @@ def main():
             ajax("sort table by first name AJAX",
                  page.locator("table.iceDatTbl a.iceCmdSrtHdr span").filter(has_text="Imię").first)
             sorted_logins = table_logins()
-            check(len(logins_before_sort) >= 3 and sorted_logins != logins_before_sort
-                  and sorted_logins == ["admin", "bob", "alice"],
+            active_sort = page.locator("table.iceDatTbl a.iceCmdSrtHdr").filter(has_text="Imię")
+            has_sort_arrow = active_sort.locator(".iceCmdSrtHdrAsc, .iceCmdSrtHdrDesc").count() > 0
+            check(len(logins_before_sort) == 2 and len(sorted_logins) == 2 and has_sort_arrow,
                   "table sorts rows by first name", repr(sorted_logins))
 
-            page.locator('[id="mainForm:userFilter"]').fill("alice")
+            check(page.locator('[id="mainForm:requiredField"]').input_value() == "", "required field remains empty during table actions")
+            first_page = sorted_logins
+            ajax("next table page AJAX", page.locator(ACTION_SELECTORS["coverage_next_page"]))
+            second_page = table_logins()
+            check(first_page + second_page == ["admin", "bob", "alice"],
+                  "table sorts all rows by first name across pages", repr(first_page + second_page))
+            ajax("previous table page AJAX", page.locator(ACTION_SELECTORS["coverage_previous_page"]))
+
+            page.locator(ACTION_SELECTORS["coverage_login_filter"]).fill("alice")
             ajax("filter table AJAX", page.locator(ACTION_SELECTORS["coverage_filter"]))
             check(table_logins() == ["alice"], "table filter keeps matching user")
+            ajax("clear login filter", page.locator(ACTION_SELECTORS["coverage_clear_filter"]))
+            expected_login = table_logins()[0]
+            first_name = page.locator("table.iceDatTbl tr[class*='iceDatTblRow'] td").nth(1).inner_text().strip()
+            page.locator(ACTION_SELECTORS["coverage_first_name_filter"]).fill(first_name)
+            ajax("filter table by first name", page.locator(ACTION_SELECTORS["coverage_filter"]))
+            check(table_logins() == [expected_login], "first-name column filter returns matching user", repr(table_logins()))
+            ajax("clear first-name filter", page.locator(ACTION_SELECTORS["coverage_clear_filter"]))
+            expected_login = table_logins()[0]
+            last_name = page.locator("table.iceDatTbl tr[class*='iceDatTblRow'] td").nth(2).inner_text().strip()
+            page.locator(ACTION_SELECTORS["coverage_last_name_filter"]).fill(last_name)
+            ajax("filter table by surname", page.locator(ACTION_SELECTORS["coverage_filter"]))
+            check(table_logins() == [expected_login], "surname column filter returns matching user", repr(table_logins()))
             ajax("clear table filter AJAX", page.locator(ACTION_SELECTORS["coverage_clear_filter"]))
-            check(len(table_logins()) >= 3, "clearing table filter restores rows")
+            check(len(table_logins()) == 2, "clearing table filters restores first page")
+
+            roles = page.locator('select[id="mainForm:coverageRoles"]')
+            check(roles.is_visible() and roles.bounding_box()["width"] >= 150,
+                  "multi-select is visible and wide enough")
+            roles.select_option(["admin", "user"])
+            check(roles.evaluate("e => [...e.options].filter(o => o.selected).map(o => o.value)") == ["admin", "user"],
+                  "multi-select accepts both roles")
+            validate = page.locator('[id="mainForm:coverageValidate"]')
+            ajax("empty required field validation", validate)
+            check("Value is required." in page.locator("body").inner_text()
+                  and "Pole zostało poprawnie sprawdzone." not in page.locator("body").inner_text(),
+                  "empty required field prevents action")
+            message = page.get_by_text("Value is required.", exact=False).last
+            check(message.evaluate("el => getComputedStyle(el).color") == "rgb(191, 80, 96)",
+                  "validation message is red in compatibility panel")
+            page.locator(ACTION_SELECTORS["coverage_login_filter"]).fill("alice")
+            ajax("filter with validation error", page.locator(ACTION_SELECTORS["coverage_filter"]))
+            check(table_logins() == ["alice"], "table filtering works after validation error")
+            ajax("clear filter with validation error", page.locator(ACTION_SELECTORS["coverage_clear_filter"]))
+            check(len(table_logins()) == 2, "clearing filters works after validation error")
+            invalid_page = page.locator('#mainForm\\:coveragePageStatus').inner_text()
+            ajax("paginate with validation error", page.locator(ACTION_SELECTORS["coverage_next_page"]))
+            check(page.locator('#mainForm\\:coveragePageStatus').inner_text() != invalid_page,
+                  "pagination works after required field validation error")
+            page.locator('[id="mainForm:requiredField"]').fill("wymagane")
+            ajax("valid required field submission", validate)
+            check("Pole zostało poprawnie sprawdzone." in page.locator("body").inner_text(),
+                  "filled required field permits action")
+            check(roles.evaluate("e => [...e.options].filter(o => o.selected).map(o => o.value)") == ["admin", "user"],
+                  "multi-select values survive valid submission")
+
+            number = page.locator('[id="mainForm:coverageNumber"]')
+            number.fill("99")
+            page.locator('[id="mainForm:roleField"]').select_option("user")
+            ajax("partial submit with invalid unrelated field", page.locator('[id="mainForm:roleField"]'))
+            page.wait_for_timeout(300)
+            check(number.input_value() == "99" and "Wybrana rola: admin" in page.locator('[id="mainForm:roleStatus"]').inner_text(),
+                  "invalid unrelated field blocks partial submit as in ICEfaces")
+            number.fill("5")
 
             page.locator('[id="mainForm:loginField"]').fill("coverage-test")
             page.locator('[id="mainForm:passwordField"]').fill("coverage-secret")
+            page.locator('[id="mainForm:requiredField"]').fill("wymagane")
             page.locator('[id="mainForm:roleField"]').select_option("user")
-            page.locator("select[multiple]").select_option(["admin", "user"])
+            ajax("select role AJAX", page.locator('[id="mainForm:roleField"]'))
+            page.wait_for_function("document.querySelector('[id=\"mainForm:roleStatus\"]')?.textContent.includes('user')")
+            check(page.locator('[id="mainForm:roleField"]').input_value() == "user"
+                  and "Wybrana rola: user" in page.locator('[id="mainForm:roleStatus"]').inner_text(),
+                  "role selection refreshes dependent output")
+            region = page.locator('[id="mainForm:coverageRegion"]')
+            city = page.locator('[id="mainForm:coverageCity"]')
+            for value, expected in (("south", ["krakow", "wroclaw"]), ("north", ["gdansk", "torun"])):
+                region.select_option(value)
+                ajax("region change AJAX", region)
+                check(city.locator("option").evaluate_all("items => items.map(item => item.value)") == expected
+                      and city.input_value() == expected[0]
+                      and "INVOKE_APPLICATION" in page.locator('[id="mainForm:coverageSelectPhase"]').inner_text(),
+                      "region listener refreshes dependent city in invoke application", value)
+
+            role_checks = page.locator('.compatibility-choice input[type="checkbox"]')
+            role_checks.nth(0).check()
+            role_checks.nth(1).check()
             page.locator('input[type="radio"][value="admin"]').check()
             page.locator('[id="mainForm:suggestionField"]').fill("")
-            check(page.locator('[id="mainForm:roleField"]').input_value() == "user"
-                  and page.locator("select[multiple]").evaluate(
-                      "e => Array.from(e.selectedOptions).map(o => o.value)") == ["admin", "user"]
+            check(role_checks.count() == 2 and all(role_checks.nth(i).is_checked() for i in range(2))
                   and page.locator('input[type="radio"][value="admin"]').is_checked(),
-                  "form controls accept selections")
+                  "form controls accept selections",
+                  f"checkboxes={role_checks.count()} checked="
+                  f"{[role_checks.nth(i).is_checked() for i in range(role_checks.count())]}, "
+                  f"radio={page.locator('input[type=\"radio\"][value=\"admin\"]').is_checked()}")
 
             suggestion = page.locator('[id="mainForm:suggestionField"]')
             suggestion.click()

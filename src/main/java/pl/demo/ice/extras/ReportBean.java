@@ -23,7 +23,6 @@ public class ReportBean extends MultiAction {
     private String reportNoteDraft;
     private String savedReportNote;
     private List<UserSummary> reportUsers = Collections.emptyList();
-    private List<UserSummary> reportPreviewRows = Collections.emptyList();
     private Resource reportResource = new StringResource("", "UTF-8");
     private int reportRecordCount;
     private String reportSummary;
@@ -111,7 +110,6 @@ public class ReportBean extends MultiAction {
             reportSummary = "Profil użytkownika: " + owner;
         }
         reportRecordCount = reportUsers.size();
-        reportPreviewRows = Collections.emptyList();
         reportResource = new StringResource(csv.toString(), "UTF-8");
     }
 
@@ -158,10 +156,6 @@ public class ReportBean extends MultiAction {
     }
     public String getSelectedReportId() { return selectedReportId; }
     public void setSelectedReportId(String selectedReportId) { this.selectedReportId = selectedReportId; }
-    public List<Report> getReportDefinitions() {
-        loadAvailableReports();
-        return availableReports;
-    }
     private List<Report> reportsForSelectedOwner() {
         List<Report> result = new ArrayList<Report>();
         for (Report report : availableReports)
@@ -200,19 +194,12 @@ public class ReportBean extends MultiAction {
         return owner == null ? "" : owner.getLogin();
     }
     public List<UserSummary> getReportUsers() { return reportUsers; }
-    public List<UserSummary> getReportPreviewRows() { return reportPreviewRows; }
-    public int getReportUserCount() { return reportUsers.size(); }
     public int getReportRecordCount() { return reportRecordCount; }
     public String getReportSummary() { return reportSummary; }
-    public boolean isProfileReport() {
-        Report report = getSelectedReport();
-        return report != null && report.getCode().startsWith("Profil użytkownika nr ");
-    }
     public boolean isAssignedReportsReport() {
         Report report = getSelectedReport();
         return report != null && report.getCode().startsWith("Raporty użytkownika nr ");
     }
-    public boolean isUserDirectoryReport() { return isProfileReport(); }
     public boolean isUserSummaryReport() { return false; }
     public boolean isAccountAuditReport() { return isAssignedReportsReport(); }
     public Resource getReportResource() { return reportResource; }

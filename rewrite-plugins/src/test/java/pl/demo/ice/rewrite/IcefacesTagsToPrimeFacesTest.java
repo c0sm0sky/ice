@@ -26,20 +26,26 @@ class IcefacesTagsToPrimeFacesTest implements RewriteTest {
         assertEquals(79, IcefacesTagsToPrimeFaces.getIcefacesTagNames().size());
         assertEquals(176, IcefacesTagsToPrimeFaces.getPrimefacesTagNames().size());
 
-        List<Recipe> recipeSteps = new IcefacesTagsToPrimeFaces().getRecipeList();
+        IcefacesTagsToPrimeFaces recipe = new IcefacesTagsToPrimeFaces();
+        recipe.partialSubmitListenerPackage = "example.migration.faces";
+        recipe.partialSubmitListenerPath = "src/main/java/example/migration/faces/PartialSubmitPhaseListener.java";
+        recipe.partialSubmitScriptPath = "src/main/webapp/resources/js/primefaces-partial-submit.js";
+        recipe.partialSubmitElVersion = "6.0.0";
+        List<Recipe> recipeSteps = recipe.getRecipeList();
         List<ChangeTagName> mappings = recipeSteps.stream()
                 .filter(ChangeTagName.class::isInstance)
                 .map(ChangeTagName.class::cast)
                 .toList();
 
-        assertEquals(58, mappings.size());
-        assertEquals(68, recipeSteps.size());
-        assertTrue(recipeSteps.getFirst() instanceof MigrateIcefacesTableSorting);
+        assertEquals(57, mappings.size());
+        assertEquals(73, recipeSteps.size());
+        assertTrue(recipeSteps.stream().anyMatch(MigrateIcefacesTableSorting.class::isInstance));
         assertTrue(recipeSteps.stream().anyMatch(ChangeTagAttributeKey.class::isInstance));
-        assertEquals(2, recipeSteps.stream().filter(ChangeTagAttribute.class::isInstance).count());
+        assertEquals(3, recipeSteps.stream().filter(ChangeTagAttribute.class::isInstance).count());
         ChangeTagAttribute primefacesNamespace = recipeSteps.stream()
                 .filter(ChangeTagAttribute.class::isInstance)
                 .map(ChangeTagAttribute.class::cast)
+                .filter(change -> change.getOldValue() == null)
                 .findFirst().orElseThrow();
         assertEquals(null, primefacesNamespace.getOldValue());
         assertEquals("http://primefaces.org/ui", primefacesNamespace.getNewValue());
@@ -52,7 +58,6 @@ class IcefacesTagsToPrimeFacesTest implements RewriteTest {
         assertMapping(mappings, "//ice:outputMedia", "p:media");
         assertMapping(mappings, "//ice:menuPopup", "p:contextMenu");
         assertMapping(mappings, "//ice:panelPopup", "p:dialog");
-        assertMapping(mappings, "//ice:panelTooltip", "p:tooltip");
         assertMapping(mappings, "//ice:panelConfirmation", "p:confirmDialog");
         assertMapping(mappings, "//ice:menuItemSeparator", "p:divider");
         assertTrue(mappings.stream().anyMatch(mapping -> "//ice:tree".equals(mapping.getElementName())));
@@ -61,7 +66,7 @@ class IcefacesTagsToPrimeFacesTest implements RewriteTest {
                 .map(mapping -> mapping.getElementName().substring("//ice:".length()))
                 .collect(java.util.stream.Collectors.toSet());
         var manual = IcefacesTagsToPrimeFaces.getManualMigrations().keySet();
-        assertEquals(21, manual.size());
+        assertEquals(22, manual.size());
         assertTrue(java.util.Collections.disjoint(migrated, manual));
         var classified = new java.util.HashSet<>(migrated);
         classified.addAll(manual);
@@ -232,7 +237,7 @@ class IcefacesTagsToPrimeFacesTest implements RewriteTest {
                 </ui:composition>
                 """,
                 """
-                <ui:composition xmlns:p="http://primefaces.org/ui" xmlns:ui="jakarta.faces.facelets" xmlns:h="jakarta.faces.html">
+                <ui:composition xmlns:ice="primefaces" xmlns:ui="jakarta.faces.facelets" xmlns:h="jakarta.faces.html" xmlns:p="http://primefaces.org/ui">
                   <ice:outputResource id="downloadReport"/>
                   <p:dataTable value="#{users}" var="user">
                     <p:column><h:outputText value="#{user.login}"/></p:column>
@@ -240,6 +245,102 @@ class IcefacesTagsToPrimeFacesTest implements RewriteTest {
                 </ui:composition>
                 """
         ));
+    }
+
+    @Test
+    void migratesPopupFacetsWithoutProjectSpecificValues() {
+        rewriteRun(xml(
+                "<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\" xmlns:f=\"jakarta.faces.core\" xmlns:h=\"jakarta.faces.html\"><ice:panelPopup id=\"different\" autoCentre=\"true\"><f:facet name=\"header\"><ice:outputText value=\"Another title\"/></f:facet><f:facet name=\"body\"><ice:outputText value=\"Custom body\"/></f:facet></ice:panelPopup></root>",
+                "<root xmlns:p=\"http://primefaces.org/ui\" xmlns:f=\"jakarta.faces.core\" xmlns:h=\"jakarta.faces.html\"><p:dialog id=\"different\"><f:facet name=\"header\"><h:outputText value=\"Another title\"/></f:facet><h:outputText value=\"Custom body\"/></p:dialog></root>"));
+    }
+
+    @Test
+    void preservesComplexHeaderAndMixedPopupContent() {
+        rewriteRun(xml(
+                "<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\" xmlns:f=\"jakarta.faces.core\"><ice:panelPopup id=\"complex\"><ice:outputText value=\"Before\"/><f:facet name=\"body\"><ice:outputText value=\"Body\"/></f:facet><f:facet name=\"header\"><ice:outputText value=\"First\"/><ice:outputText value=\"Second\"/></f:facet><ice:outputText value=\"After\"/></ice:panelPopup></root>",
+                "<root xmlns:p=\"http://primefaces.org/ui\" xmlns:f=\"jakarta.faces.core\"><p:dialog id=\"complex\"><h:outputText value=\"Before\"/><h:outputText value=\"Body\"/><f:facet name=\"header\"><h:outputText value=\"First\"/><h:outputText value=\"Second\"/></f:facet><h:outputText value=\"After\"/></p:dialog></root>"));
+    }
+
+    @Test
+    void permitsProjectRecipeToHandlePopup() {
+        rewriteRun(spec -> spec.recipe(new IcefacesTagsToPrimeFaces(Set.of("panelPopup"), false)), xml(
+                "<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\"><ice:panelPopup id=\"custom\" autoPosition=\"35,200\"/></root>",
+                "<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\" xmlns:p=\"http://primefaces.org/ui\"><ice:panelPopup id=\"custom\" autoPosition=\"35,200\"/></root>"));
+    }
+
+    @Test
+    void reportsPopupAttributesRequiringProjectMigration() {
+        var input = org.openrewrite.xml.XmlParser.builder().build().parse(
+                "<ice:panelPopup xmlns:ice=\"http://www.icesoft.com/icefaces/component\" autoPosition=\"35,200\"/>")
+                .findFirst().orElseThrow();
+        var visitor = new IcefacesTagsToPrimeFaces(false).getRecipeList().getFirst().getVisitor();
+        var error = org.junit.jupiter.api.Assertions.assertThrows(org.openrewrite.internal.RecipeRunException.class,
+                () -> visitor.visit(input, new org.openrewrite.InMemoryExecutionContext()));
+        assertTrue(error.getCause().getMessage().contains("autoPosition"));
+        assertTrue(error.getCause().getMessage().contains("tagsMigratedLater"));
+    }
+
+    @Test
+    void migratesDividerWithoutReplacingPaneContent() {
+        rewriteRun(xml(
+                "<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\" xmlns:f=\"jakarta.faces.core\" xmlns:h=\"jakarta.faces.html\"><ice:panelDivider id=\"custom\" orientation=\"vertical\" dividerPosition=\"35\"><f:facet name=\"first\"><ice:outputText value=\"First custom\"/></f:facet><f:facet name=\"second\"><ice:outputText value=\"Second custom\"/></f:facet></ice:panelDivider></root>",
+                "<root xmlns:p=\"http://primefaces.org/ui\" xmlns:f=\"jakarta.faces.core\" xmlns:h=\"jakarta.faces.html\"><p:splitter id=\"custom\" layout=\"horizontal\"><p:splitterPanel size=\"35\"><h:outputText value=\"First custom\"/></p:splitterPanel><p:splitterPanel size=\"65\"><h:outputText value=\"Second custom\"/></p:splitterPanel></p:splitter></root>"));
+    }
+
+    @Test
+    void usesLegacyDefaultDividerOrientation() {
+        rewriteRun(xml(
+                "<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\" xmlns:f=\"jakarta.faces.core\"><ice:panelDivider><f:facet name=\"first\"><ice:outputText value=\"A\"/></f:facet><f:facet name=\"second\"><ice:outputText value=\"B\"/></f:facet></ice:panelDivider></root>",
+                "<root xmlns:p=\"http://primefaces.org/ui\" xmlns:f=\"jakarta.faces.core\"><p:splitter layout=\"horizontal\"><p:splitterPanel><h:outputText value=\"A\"/></p:splitterPanel><p:splitterPanel><h:outputText value=\"B\"/></p:splitterPanel></p:splitter></root>"));
+    }
+
+    @Test
+    void migratesMenuOverlayReferences() {
+        rewriteRun(xml(
+                "<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\" xmlns:h=\"jakarta.faces.html\"><ice:panelGroup menuPopup=\"menuA\"/><ice:menuPopup id=\"menuA\"/></root>",
+                "<root xmlns:p=\"http://primefaces.org/ui\" xmlns:h=\"jakarta.faces.html\"><h:panelGroup id=\"menuATarget\"/><p:contextMenu id=\"menuA\" for=\"menuATarget\"/></root>"));
+    }
+
+    @Test
+    void requiresProjectRecipeForTooltipStructure() {
+        var input = org.openrewrite.xml.XmlParser.builder().build().parse(
+                "<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\"><ice:panelTooltip id=\"tip\"/></root>")
+                .findFirst().orElseThrow();
+        var failRecipe = new IcefacesTagsToPrimeFaces(false).getRecipeList().stream()
+                .filter(recipe -> recipe.getDisplayName().startsWith("Require mappings"))
+                .findFirst().orElseThrow();
+        var error = org.junit.jupiter.api.Assertions.assertThrows(org.openrewrite.internal.RecipeRunException.class,
+                () -> failRecipe.getVisitor().visit(input, new org.openrewrite.InMemoryExecutionContext()));
+        assertTrue(error.getCause().getMessage().contains("panelTooltip"));
+        assertTrue(error.getCause().getMessage().contains("facetów header/body"));
+    }
+
+    @Test
+    void defersTooltipTagAndFacetsToProjectRecipe() {
+        rewriteRun(spec -> spec.recipe(new IcefacesTagsToPrimeFaces(Set.of("panelTooltip"), false)), xml(
+                "<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\" xmlns:f=\"jakarta.faces.core\"><ice:panelTooltip id=\"tip\"><f:facet name=\"header\"><ice:outputText value=\"Header\"/></f:facet></ice:panelTooltip></root>",
+                "<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\" xmlns:f=\"jakarta.faces.core\" xmlns:p=\"http://primefaces.org/ui\"><ice:panelTooltip id=\"tip\"><f:facet name=\"header\"><h:outputText value=\"Header\"/></f:facet></ice:panelTooltip></root>"));
+    }
+
+    @Test
+    void migratesConfirmationUsingItsOwnLabelsAndAction() {
+        rewriteRun(xml(
+                "<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\"><ice:commandLink id=\"approve\" value=\"Go\" action=\"#{flow.go}\" panelConfirmation=\"confirmX\"/><ice:panelConfirmation id=\"confirmX\" title=\"Careful\" message=\"Proceed?\" acceptLabel=\"Proceed\" cancelLabel=\"Stop\"/></root>",
+                "<root xmlns:p=\"http://primefaces.org/ui\"><p:commandLink id=\"approve\" value=\"Go\" action=\"#{flow.go}\" ajax=\"true\">\n    <p:confirm header=\"Careful\" message=\"Proceed?\"/>\n  </p:commandLink><p:confirmDialog id=\"confirmX\" global=\"true\" header=\"Careful\">\n    <p:commandButton type=\"button\" styleClass=\"ui-confirmdialog-yes\" value=\"Proceed\"/>\n    <p:commandButton type=\"button\" styleClass=\"ui-confirmdialog-no\" value=\"Stop\"/>\n  </p:confirmDialog></root>"));
+    }
+
+    @Test
+    void permitsProjectRecipeToHandleMultipleConfirmations() {
+        rewriteRun(spec -> spec.recipe(new IcefacesTagsToPrimeFaces(Set.of("panelConfirmation"), false)), xml(
+                "<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\"><ice:commandLink id=\"first\" panelConfirmation=\"a\"/><ice:panelConfirmation id=\"a\"/><ice:commandButton id=\"second\" panelConfirmation=\"b\"/><ice:panelConfirmation id=\"b\"/></root>",
+                "<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\" xmlns:p=\"http://primefaces.org/ui\"><p:commandLink id=\"first\" panelConfirmation=\"a\" ajax=\"true\"/><ice:panelConfirmation id=\"a\"/><p:commandButton id=\"second\" panelConfirmation=\"b\"/><ice:panelConfirmation id=\"b\"/></root>"));
+    }
+
+    @Test
+    void migratesSeveralConfirmationsWithDistinctMessagesAndLabels() {
+        rewriteRun(xml(
+                "<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\"><ice:commandLink id=\"first\" action=\"#{flow.one}\" panelConfirmation=\"a\"/><ice:panelConfirmation id=\"a\" title=\"One\" message=\"First?\" acceptLabel=\"Yes one\" cancelLabel=\"No one\"/><ice:commandButton id=\"second\" action=\"#{flow.two}\" panelConfirmation=\"b\"/><ice:panelConfirmation id=\"b\" title=\"Two\" message=\"Second?\" acceptLabel=\"Yes two\" cancelLabel=\"No two\"/></root>",
+                "<root xmlns:p=\"http://primefaces.org/ui\"><p:commandLink id=\"first\" action=\"#{flow.one}\" ajax=\"true\">\n    <p:confirm header=\"One\" message=\"First?\" yesButtonLabel=\"Yes one\" noButtonLabel=\"No one\"/>\n  </p:commandLink><p:confirmDialog id=\"a\" global=\"true\" header=\"One\">\n    <p:commandButton type=\"button\" styleClass=\"ui-confirmdialog-yes\" value=\"Yes one\"/>\n    <p:commandButton type=\"button\" styleClass=\"ui-confirmdialog-no\" value=\"No one\"/>\n  </p:confirmDialog><p:commandButton id=\"second\" action=\"#{flow.two}\">\n    <p:confirm header=\"Two\" message=\"Second?\" yesButtonLabel=\"Yes two\" noButtonLabel=\"No two\"/>\n  </p:commandButton><p:confirmDialog id=\"b\" header=\"Two\">\n    <p:commandButton type=\"button\" styleClass=\"ui-confirmdialog-yes\" value=\"Yes two\"/>\n    <p:commandButton type=\"button\" styleClass=\"ui-confirmdialog-no\" value=\"No two\"/>\n  </p:confirmDialog></root>"));
     }
 
     private static void assertMapping(List<ChangeTagName> mappings, String oldName, String newName) {

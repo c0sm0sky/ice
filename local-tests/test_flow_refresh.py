@@ -13,7 +13,8 @@ DEFAULT_URLS = (
 
 def check_flow_refresh(browser, url):
     base = url.rstrip('/') + '/'
-    page = browser.new_page()
+    context = browser.new_context()
+    page = context.new_page()
     page.set_default_timeout(10000)
     try:
         def reload_view(selector, label):
@@ -38,6 +39,16 @@ def check_flow_refresh(browser, url):
         page.locator('textarea[id$=":noteDraft"]').fill('Notatka po odświeżeniu')
         page.locator(S['save_note']).click()
         page.get_by_text('Notatka zapisana: Notatka po odświeżeniu', exact=True).wait_for()
+        # Both tabs share the Web Flow key stored in the HTTP session. Opening
+        # the second tab at the application root must restore that report flow.
+        second_tab = page.context.new_page()
+        second_tab.set_default_timeout(10000)
+        second_tab.goto(base, wait_until='domcontentloaded')
+        second_tab.locator(S['run_report']).wait_for(state='visible')
+        current, expected = urlsplit(second_tab.url), urlsplit(base)
+        assert current.path.rstrip('/') == expected.path.rstrip('/') and not current.query and not current.fragment, second_tab.url
+        print('PASS second tab restores session report flow', flush=True)
+        second_tab.close()
         reload_view(S['run_report'], 'report form survives refresh')
         assert 'Notatka po odświeżeniu' in page.locator('body').inner_text()
         page.locator(S['run_report']).click()
@@ -56,7 +67,7 @@ def check_flow_refresh(browser, url):
         page.locator(S['open_report']).wait_for()
         print('PASS flow actions after refresh', flush=True)
     finally:
-        page.close()
+        context.close()
 
 
 def main():

@@ -5,7 +5,6 @@ import pl.demo.ice.service.UserOperations;
 import pl.demo.ice.service.UserSummary;
 
 import javax.faces.context.FacesContext;
-import javax.faces.event.ActionEvent;
 import java.util.List;
 import java.util.Map;
 
@@ -31,10 +30,6 @@ public class UserBean {
         return "login";
     }
 
-    public void loginAction(ActionEvent event) {
-        login();
-    }
-
     public String logout() {
         loggedIn = false;
         loggedInName = null;
@@ -44,8 +39,6 @@ public class UserBean {
         setCurrentPage("login");
         return "logout";
     }
-
-    public void logoutAction(ActionEvent event) { logout(); }
 
     public String openReport() { return "openReport"; }
     public String showCoverage() { return "showCoverage"; }
@@ -58,8 +51,6 @@ public class UserBean {
         setCurrentPage("strona2");
         return "editUser";
     }
-
-    public void editUserAction(ActionEvent event) { editUser(); }
 
     public String saveUser() {
         try {
@@ -75,16 +66,12 @@ public class UserBean {
         }
     }
 
-    public void saveUserAction(ActionEvent event) { saveUser(); }
-
     public String cancelUserEdit() {
         clearUserEdit();
         message = null;
         setCurrentPage("strona1");
         return "cancelUserEdit";
     }
-
-    public void cancelUserEditAction(ActionEvent event) { cancelUserEdit(); }
 
     private void clearUserEdit() {
         editUserOriginalLogin = null;

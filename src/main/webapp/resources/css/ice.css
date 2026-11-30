@@ -20,22 +20,44 @@
 .compatibility-field-wide{grid-column:1/-1}
 .compatibility-field .ui-texteditor .ql-container{height:160px}
 .compatibility-control,.compatibility-field input[type=text],.compatibility-field input[type=password],.compatibility-field select{width:100%;max-width:100%;min-height:34px}
-.compatibility-choice{display:flex;align-items:flex-start;gap:26px;margin-bottom:18px}
-.compatibility-menu{margin:8px 0 20px}
+.compatibility-multiselect{width:100%;min-height:72px}
+.compatibility-choice{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:18px;margin-bottom:20px}
+.compatibility-choice-group{display:flex;min-width:0;flex-direction:column;gap:8px}
+.compatibility-choice-label{color:#63728a;font-size:12px;font-weight:600}
+.compatibility-choice fieldset{min-width:0;margin:0;padding:0;border:0}
+.compatibility-choice table{border-collapse:collapse}
+.compatibility-choice td{display:block;padding:3px 0;white-space:nowrap}
+.compatibility-choice .ui-selectmanycheckbox,.compatibility-choice .ui-selectoneradio{display:flex;flex-direction:column;gap:8px}
+.compatibility-choice .ui-selectmanycheckbox>div,.compatibility-choice .ui-selectoneradio>div{display:flex;float:none;align-items:center;width:100%;gap:8px;padding:0}
+.compatibility-choice .ui-selectmanycheckbox label,.compatibility-choice .ui-selectoneradio label{margin:0}
+.compatibility-menu{display:flow-root;min-height:48px;margin:8px 0 20px}
 .compatibility-panels{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:16px}
 .compatibility-panel{display:flex;min-height:75px;flex-direction:column;justify-content:center;gap:10px;padding:14px;border:1px solid #e5eaf1;border-radius:7px;background:#fafbfd;color:#52647f;font-size:13px}
-.compatibility-messages{display:block;margin:0 0 14px}
+.compatibility-messages{display:block;margin:0 0 14px;color:#bf5060;font-size:12px}
+.compatibility-messages li,.compatibility-messages span{color:#bf5060!important;font-size:12px!important}
+.compatibility-messages.iceMsgs,.compatibility-messages.iceMsg,.iceMsgsError,.iceMsgError{color:#bf5060!important;font-size:12px!important}
 .compatibility-table-wrap{display:block;overflow-x:auto}
 .compatibility-table{width:100%}
-@media(max-width:760px){.compatibility-page{padding:25px 16px 40px}.compatibility-header{align-items:flex-start;flex-direction:column}.compatibility-grid{grid-template-columns:1fr}.compatibility-card-wide{grid-column:auto}.compatibility-fields,.compatibility-panels{grid-template-columns:1fr}.compatibility-choice{flex-direction:column}}
+.compatibility-column-header{display:flex;min-width:130px;flex-direction:column;align-items:stretch;gap:6px}
+.compatibility-column-header label{font-size:11px;font-weight:600}
+.compatibility-column-header .compatibility-control{min-width:0}
+.compatibility-table th.ui-sortable-column{position:relative;vertical-align:top;padding:13px 14px}
+.compatibility-table th.ui-sortable-column .ui-column-title{display:block;padding-right:24px}
+.compatibility-table th.ui-sortable-column .ui-sortable-column-icon{position:absolute;top:17px;right:12px;margin:0;line-height:1}
+.compatibility-table .compatibility-column-header{min-width:0;gap:5px;color:#354866;font-size:13px;font-weight:650}
+.compatibility-table .compatibility-column-header label{color:#64748b;font-size:11px;font-weight:600}
+.compatibility-table .compatibility-column-header .compatibility-control{min-height:32px;font-size:12px;font-weight:400}
+.compatibility-filter-actions,.compatibility-pagination{display:flex;align-items:center;gap:10px;margin-top:12px}
+.compatibility-pagination{justify-content:flex-end}
+@media(max-width:760px){.compatibility-page{padding:25px 16px 40px}.compatibility-header{align-items:flex-start;flex-direction:column}.compatibility-grid{grid-template-columns:1fr}.compatibility-card-wide{grid-column:auto}.compatibility-fields,.compatibility-panels{grid-template-columns:1fr}.compatibility-choice{grid-template-columns:1fr}}
 .compatibility-field iframe.iceInpFile{width:100%!important;max-width:100%}
 .compatibility-panels{display:flex;flex-direction:column;gap:14px}
-.compatibility-panels .icePnlTbSet{width:100%}
+.compatibility-panels>*{width:100%}
 .compatibility-divider{width:100%!important;height:155px!important}
 .compatibility-divider-pane{display:flex;min-height:75px;align-items:center;justify-content:center;padding:12px;color:#52647f;font-size:13px}
 .compatibility-examples{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin:16px 0;padding:12px;border:1px solid #d9d9d9;background:#f7f7f7}
 .compatibility-tooltip-target{display:inline-block;padding:7px 10px;border:1px dotted #9aa8ba;background:#fff;cursor:help}
-.compatibility-context-target{margin-top:10px;padding:8px 10px;border:1px dashed #b7c2d0;background:#fff;color:#52647f;font-size:12px}
+.compatibility-context-target{display:block;margin-top:10px;padding:8px 10px;border:1px dashed #b7c2d0;background:#fff;color:#52647f;font-size:12px}
 .flow-page{max-width:980px;min-height:calc(100vh - 60px);padding-top:58px}
 .flow-card{display:flex;flex-direction:column;gap:18px}
 .flow-card h2{margin:0;color:#354866;font-size:20px}

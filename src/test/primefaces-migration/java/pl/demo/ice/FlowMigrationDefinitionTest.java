@@ -158,11 +158,25 @@ class FlowMigrationDefinitionTest {
 
     @Test
     void supplementalPagesAndBeanReceiveTheirRequiredPrimeFacesMigrations() throws Exception {
+        String facesConfig = Files.readString(WEBAPP_DIR.resolve("WEB-INF/faces-config.xml"));
+        assertFalse(facesConfig.contains("pl.demo.ice.web.SessionFlowPhaseListener"));
+
         String coverage = Files.readString(WEBAPP_DIR.resolve("extras/coverage.xhtml"));
         String template = Files.readString(WEBAPP_DIR.resolve("WEB-INF/layouts/mainTemplate.xhtml"));
+        boolean legacyPartialSubmit = Files.exists(WEBAPP_DIR.resolve("resources/js/primefaces-partial-submit.js"));
+        if (legacyPartialSubmit) {
+            assertTrue(coverage.contains("<p:ajax process=\"@form\" update=\"@form\""));
+            assertTrue(template.contains("primefaces-partial-submit.js"));
+            assertFalse(facesConfig.contains("pl.demo.ice.rewrite.PartialSubmitPhaseListener"));
+        } else {
+            assertTrue(coverage.contains("icePartialSubmit=\"true\""));
+            assertTrue(facesConfig.contains("pl.demo.ice.rewrite.PartialSubmitPhaseListener"));
+        }
         assertTrue(coverage.contains("<p:autoComplete"));
         assertTrue(coverage.contains("secure=\"false\""));
         assertTrue(coverage.contains("completeMethod=\"#{componentsBean.completeCoverageSuggestions}\""));
+        assertTrue(coverage.contains("id=\"coverageFilter\""));
+        assertTrue(coverage.contains("id=\"coverageClearFilter\""));
         assertTrue(coverage.contains("<p:splitter"));
         assertFalse(coverage.contains("rime.css"));
         assertFalse(template.contains("rime.css"), "the ICEfaces skin must not remain in the PrimeFaces layout");

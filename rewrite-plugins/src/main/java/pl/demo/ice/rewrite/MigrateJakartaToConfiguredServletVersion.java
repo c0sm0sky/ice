@@ -1,6 +1,11 @@
 package pl.demo.ice.rewrite;
 
 import org.openrewrite.Option;
+import org.openrewrite.ExecutionContext;
+import org.openrewrite.TreeVisitor;
+import org.openrewrite.xml.XmlIsoVisitor;
+import org.openrewrite.xml.tree.Xml;
+import org.openrewrite.xml.tree.Misc;
 import org.openrewrite.Recipe;
 import org.openrewrite.config.Environment;
 import org.openrewrite.java.ChangePackage;
@@ -48,7 +53,10 @@ public final class MigrateJakartaToConfiguredServletVersion extends Recipe {
                 .scanRuntimeClasspath("org.openrewrite.java.migrate.jakarta")
                 .build();
         if ("faces-final".equals(phase)) {
-            return List.of(environment.activateRecipes(FACES_41_MIGRATION));
+            return List.of(new RemoveLegacyFacesDoctype(),
+                    new AddTagAttribute("/faces-config", "xmlns", "https://jakarta.ee/xml/ns/jakartaee"),
+                    new AddTagAttribute("/faces-config", "version", "4.0"),
+                    environment.activateRecipes(FACES_41_MIGRATION));
         }
         if (!"jakarta".equals(phase)) {
             throw new IllegalArgumentException("Unknown Jakarta migration phase: " + phase);
@@ -76,4 +84,22 @@ public final class MigrateJakartaToConfiguredServletVersion extends Recipe {
                 new MigrateServletWebXml(servletVersion)));
         return recipes;
     }
+    private static final class RemoveLegacyFacesDoctype extends Recipe {
+        @Override public String getDisplayName() { return "Remove legacy Faces doctype"; }
+        @Override public String getDescription() { return "Remove the obsolete DTD from Faces configuration before migration."; }
+        @Override public TreeVisitor<?, ExecutionContext> getVisitor() {
+            return new XmlIsoVisitor<>() {
+                @Override public Xml.Document visitDocument(Xml.Document document, ExecutionContext ctx) {
+                    Xml.Document result = super.visitDocument(document, ctx);
+                    if (!result.getSourcePath().toString().replace('\\', '/').endsWith("/faces-config.xml")
+                            || result.getProlog() == null) return result;
+                    List<Misc> misc = new ArrayList<>(result.getProlog().getMisc());
+                    if (misc.removeIf(Xml.DocTypeDecl.class::isInstance))
+                        return result.withProlog(result.getProlog().withMisc(misc));
+                    return result;
+                }
+            };
+        }
+    }
+
 }

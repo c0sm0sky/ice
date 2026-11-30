@@ -17,15 +17,14 @@ import static org.openrewrite.test.SourceSpecs.text;
 import static org.openrewrite.xml.Assertions.xml;
 
 class MigrateJakartaToConfiguredServletVersionTest implements org.openrewrite.test.RewriteTest {
-    private static final String SCRIPT_PATH = "src/main/webapp/resources/js/primefaces-partial-submit.js";
     private static final String TEMPLATE_PATH = "src/main/webapp/WEB-INF/layouts/mainTemplate.xhtml";
 
     @Test
     void finalFacesPhaseRunsOfficialMigrationWithoutServletVersion() {
         MigrateJakartaToConfiguredServletVersion recipe = new MigrateJakartaToConfiguredServletVersion();
         recipe.phase = "faces-final";
-        assertEquals(1, recipe.getRecipeList().size());
-        assertEquals("org.openrewrite.java.migrate.jakarta.Faces4xMigrationToFaces41x", recipe.getRecipeList().get(0).getName());
+        assertEquals(4, recipe.getRecipeList().size());
+        assertEquals("org.openrewrite.java.migrate.jakarta.Faces4xMigrationToFaces41x", recipe.getRecipeList().get(3).getName());
     }
 
     @Test
@@ -91,40 +90,52 @@ class MigrateJakartaToConfiguredServletVersionTest implements org.openrewrite.te
     }
 
     @Test
-    void migratesPartialSubmitAfterJakartaWithinMigrationChain() throws Exception {
+    void preservesIcePartialSubmitWithoutAddingAjaxMarkup() throws Exception {
         MigrateJakartaToConfiguredServletVersion jakarta = new MigrateJakartaToConfiguredServletVersion();
         jakarta.servletVersion = "6.1.0";
-        String script;
-        try (InputStream resource = getClass().getResourceAsStream("/primefaces-partial-submit.js")) {
-            if (resource == null) throw new IllegalStateException("Missing packaged partial submit script");
-            script = new String(resource.readAllBytes(), StandardCharsets.UTF_8);
+        String listener;
+        try (InputStream resource = getClass().getResourceAsStream("/pl/demo/ice/rewrite/PartialSubmitPhaseListener.java")) {
+            if (resource == null) throw new IllegalStateException("Missing partial-submit listener resource");
+            String source = new String(resource.readAllBytes(), StandardCharsets.UTF_8);
+            int packageStart = source.indexOf("package ");
+            int packageEnd = source.indexOf(';', packageStart);
+            listener = source.substring(0, packageStart) + "package example.migration.faces;"
+                    + source.substring(packageEnd + 1);
         }
 
         rewriteRun(spec -> spec.recipe(new CompositeRecipe(List.of(
                 jakarta,
-                new IcefacesTagsToPrimeFaces()
+                configuredIcefacesRecipe()
         ))),
                 xml(
                         """
-                        <ui:composition xmlns:p="http://primefaces.org/ui" xmlns:ui="jakarta.faces.facelets" xmlns:f="jakarta.faces.core">
-                          <p:selectOneMenu id="role" value="#{bean.role}" partialSubmit="true">
+                        <ui:composition xmlns:ice="http://www.icesoft.com/icefaces/component" xmlns:ui="jakarta.faces.facelets" xmlns:f="jakarta.faces.core">
+                          <ice:selectOneMenu id="role" value="#{bean.role}" partialSubmit="true">
                             <f:selectItems value="#{bean.roles}" />
-                          </p:selectOneMenu>
+                          </ice:selectOneMenu>
                         </ui:composition>
                         """,
                         """
                         <ui:composition xmlns:p="http://primefaces.org/ui" xmlns:ui="jakarta.faces.facelets" xmlns:f="jakarta.faces.core" xmlns:h="jakarta.faces.html">
-                          <p:selectOneMenu id="role" value="#{bean.role}">
+                          <p:selectOneMenu id="role" value="#{bean.role}" icePartialSubmit="true">
                             <f:selectItems value="#{bean.roles}" />
-                            <p:ajax process="@this" update="@form" onstart="PrimeFacesPartialSubmit.capture(cfg.source)" oncomplete="PrimeFacesPartialSubmit.restore()" onerror="PrimeFacesPartialSubmit.clear()" />
                           </p:selectOneMenu>
                         </ui:composition>
                         """
                 ),
-                text("<h:head>\n</h:head>", "<h:head>\n<h:outputScript library=\"js\" name=\"primefaces-partial-submit.js\" target=\"head\" />\n            </h:head>",
-                        spec -> spec.path(TEMPLATE_PATH)),
-                text(null, script, spec -> spec.path(SCRIPT_PATH))
+                text(null, listener,
+                        spec -> spec.path("src/main/java/example/migration/faces/PartialSubmitPhaseListener.java")),
+                text("", spec -> spec.path("src/main/webapp/WEB-INF/faces-config.xml"))
         );
+    }
+
+    private static IcefacesTagsToPrimeFaces configuredIcefacesRecipe() {
+        IcefacesTagsToPrimeFaces recipe = new IcefacesTagsToPrimeFaces();
+        recipe.partialSubmitListenerPackage = "example.migration.faces";
+        recipe.partialSubmitListenerPath = "src/main/java/example/migration/faces/PartialSubmitPhaseListener.java";
+        recipe.partialSubmitScriptPath = "src/main/webapp/resources/js/primefaces-partial-submit.js";
+        recipe.partialSubmitElVersion = "6.0.0";
+        return recipe;
     }
 
     @Test

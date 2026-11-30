@@ -49,6 +49,15 @@ public final class UpgradeSpringFacesIntegration extends Recipe {
     }
 
     @Override
+    public List<Recipe> getRecipeList() {
+        return List.of("FlowNavigationHandler", "FlowPropertyResolver", "FlowVariableResolver").stream()
+                .map(name -> (Recipe) new org.openrewrite.xml.RemoveXmlTag(
+                        "//*[local-name()='application']/*[text()='org.springframework.webflow.executor.jsf." + name + "']",
+                        "**/faces-config.xml"))
+                .toList();
+    }
+
+    @Override
     public TreeVisitor<?, ExecutionContext> getVisitor() {
         String builderId = valueOr(flowBuilderServicesId, "flowBuilderServices");
         String basePath = valueOr(flowBasePath, "/WEB-INF");
@@ -63,7 +72,10 @@ public final class UpgradeSpringFacesIntegration extends Recipe {
             public Xml.Document visitDocument(Xml.Document document, ExecutionContext ctx) {
                 Xml.Document updated = super.visitDocument(document, ctx);
                 Xml.Tag root = updated.getRoot();
-                if (!"beans".equals(localName(root.getName())) || !BEANS_NAMESPACE.equals(namespace(root, getCursor()))) {
+                if (!"beans".equals(localName(root.getName())) || !BEANS_NAMESPACE.equals(namespace(root, getCursor()))
+                        || root.getAttributes().stream().noneMatch(attribute ->
+                                attribute.getKeyAsString().startsWith("xmlns:")
+                                        && WEB_FLOW_NAMESPACE.equals(attribute.getValueAsString()))) {
                     return updated;
                 }
 

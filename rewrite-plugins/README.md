@@ -8,19 +8,21 @@ pozostają bez zmian. Recepta działa na XML przed receptami tekstowymi.
 
 Już dostępne recepty wielokrotnego użytku obejmują m.in. migrację znaczników
 ICEfaces, konfiguracji Web Flow, wyjątków Web Flow, Servletu i wykluczeń
-WildFly. Plugin `IcefacesTagsToPrimeFaces` mapuje tagi ICEfaces, a dla wybranych
-pól edycyjnych z `partialSubmit="true"` dodaje `p:ajax process="@this" update="@form"`,
-instaluje skrypt zachowujący lokalnie zmienione wartości i dołącza go w
-`mainTemplate.xhtml`. Rzeczywisty
-zakres recept opisują klasy i testy; nie są kompletną migracją dowolnej aplikacji.
-
-Skrypt przywraca wyłącznie pola z ID, które zgłosiły zdarzenie `input` lub
-`change`. Nie przywraca listy, jeśli serwer zmienił jej opcje. Nie odtwarza
-wyboru pliku, edytorów rich text ani niestandardowych widżetów; wymagają one
-oddzielnej migracji i testów. Potwierdź zachowanie walidacji, obsługi zdarzeń
-i kontenerów nazw w migrowanej aplikacji. Źródłem skryptu jest wyłącznie
-`src/main/resources/primefaces-partial-submit.js` w pluginie. Recepta kopiuje zasób
-do projektu PrimeFaces, zachowując istniejący plik docelowy, jeśli już jest.
+WildFly. Plugin `IcefacesTagsToPrimeFaces` mapuje tagi ICEfaces. Domyślnie
+(`migration.use-ice-partial-submit-attribute=true`) zamienia
+`partialSubmit="true"` na `icePartialSubmit="true"`; generowany
+`PartialSubmitPhaseListener` podpina PrimeFaces `AjaxBehavior` z
+`process="@form"` i `update="@form"`. Ten tryb nie dodaje tagów `p:ajax` ani
+skryptu JavaScript. Przy wartości `false` migracja nie tworzy atrybutu
+`icePartialSubmit` ani phase listenera; zamiast tego dodaje `p:ajax` i skrypt
+zachowujący edytowane wartości pól.
+Pakiet i ścieżkę listenera, ścieżkę zasobu JS oraz wersję Jakarta EL przekazuje
+się przez opcje `partialSubmitListenerPackage`, `partialSubmitListenerPath`,
+`partialSubmitScriptPath` i `partialSubmitElVersion` w konfiguracji recepty.
+Wartości konkretnej aplikacji należą do jej `rewrite.yml`; brak konfiguracji
+powoduje czytelny błąd zamiast generowania klasy w niewłaściwym pakiecie.
+Rzeczywisty zakres recept opisują klasy i testy; nie są kompletną migracją
+dowolnej aplikacji.
 
 Inwentaryzację wszystkich wystąpień `partialSubmit` wykonuje
 `python3 rewrite-plugins/analyze_partial_submit.py src/main/webapp > partial-submit-report.json`.

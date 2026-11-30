@@ -9,6 +9,7 @@ recipeList:
       servletVersion: '${migration.jakarta-servlet.version}'
   # Przekształca stare definicje Web Flow 1.x przed normalizacją przepływu aplikacji.
   - pl.demo.ice.rewrite.UpgradeMainFlowWithWebFlowUpgrader
+  - pl.demo.ice.migrate.ConfigureFacesDescriptors
   # Plugin mapuje tagi ICEfaces i migruje sortowanie/cache tabel dla całego projektu.
   - pl.demo.ice.migrate.IceComponentsToPrimeFaces
   # Widokami zarządza Web Flow; migrowany bean nie przechowuje już bieżącej strony w sesji.
@@ -16,10 +17,12 @@ recipeList:
   - pl.demo.ice.migrate.InvokeReportCleanupMethod
   - pl.demo.ice.migrate.RemoveLegacyReportActionProxy
   - pl.demo.ice.migrate.FixPrimeFacesCompatibilityXhtml
+  - pl.demo.ice.migrate.AddPrimeFacesAutocompleteMethod
   - pl.demo.ice.migrate.ReportDownloadToPrimeFaces
   - pl.demo.ice.migrate.RemoveIcefacesRimeStylesheet
   # Aktualizuje beany DBCP, Hibernate, Spring i Web Flow w applicationContext.xml.
   - pl.demo.ice.migrate.ApplicationContextChanges
+  - pl.demo.ice.rewrite.UpgradeSpringFacesIntegration
   # Zmień pakiet Spring ORM, zanim tekstowe recepty spłaszczą XML do zwykłego tekstu.
   - pl.demo.ice.rewrite.MigrateSpringInfrastructure:
       phase: spring7
@@ -40,8 +43,7 @@ recipeList:
   - pl.demo.ice.migrate.RootFlowUrlChanges
   # Dostosowuje przepływ logowania i sesyjny zakres beana do aplikacji.
   - pl.demo.ice.migrate.NormalizeMainFlowForWebFlow4
-  # Usuwa stary faces-config.xml i tworzy dispatcher-servlet.xml.
-  - pl.demo.ice.migrate.RemoveLegacyFacesConfiguration
+  # Tworzy dispatcher-servlet.xml dla Spring Faces.
   - org.openrewrite.DeleteSourceFiles:
       filePattern: src/main/java/pl/demo/ice/web/SessionFlowPhaseListener.java
   # Usuwa konfigurowalne, stare wykluczenia modułów JSF/JPA i podsystemu JSF WildFlya.
@@ -234,79 +236,25 @@ recipeList:
       xPath: //webflow:view-state[@id='entry']
 ---
 type: specs.openrewrite.org/v1beta/recipe
-name: pl.demo.ice.migrate.RemoveLegacyFacesConfiguration
-displayName: Remove legacy ICEfaces configuration and use WildFly Faces
-description: Delete the legacy Faces descriptor and create the Spring Faces MVC configuration.
-preconditions:
-  - org.openrewrite.FindSourceFiles:
-      filePattern: src/main/webapp/WEB-INF/faces-config.xml
-recipeList:
-  - org.openrewrite.DeleteSourceFiles:
-      filePattern: src/main/webapp/WEB-INF/faces-config.xml
-
-  # Rejestruje zasoby Spring Faces i handler adresów Web Flow w katalogu głównym.
-  - org.openrewrite.xml.CreateXmlFile:
-      relativeFileName: src/main/webapp/WEB-INF/dispatcher-servlet.xml
-      fileContents: |-
-        <?xml version="1.0" encoding="UTF-8"?>
-        <beans xmlns="http://www.springframework.org/schema/beans"
-               xmlns:faces="http://www.springframework.org/schema/faces"
-               xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-               xsi:schemaLocation="
-                 http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd
-                 http://www.springframework.org/schema/faces https://www.springframework.org/schema/faces/spring-faces.xsd">
-          <faces:resources order="-1"/>
-          <bean id="rootFlowUrlHandler" class="pl.demo.ice.web.RootFlowUrlHandler"/>
-          <bean class="org.springframework.webflow.mvc.servlet.FlowHandlerMapping">
-            <property name="flowRegistry" ref="flowRegistry"/>
-            <property name="flowUrlHandler" ref="rootFlowUrlHandler"/>
-            <property name="order" value="0"/>
-          </bean>
-          <bean class="org.springframework.faces.webflow.JsfFlowHandlerAdapter">
-            <property name="flowExecutor" ref="flowExecutor"/>
-            <property name="flowUrlHandler" ref="rootFlowUrlHandler"/>
-          </bean>
-        </beans>
----
-type: specs.openrewrite.org/v1beta/recipe
 name: pl.demo.ice.migrate.IceComponentsToPrimeFaces
 displayName: Migrate ICEfaces XHTML components to PrimeFaces
 description: Convert known ICEfaces tags across Facelets pages and stop with a component-specific hint when a used tag needs structural or Java-model changes.
 recipeList:
   # Odczytuje deskryptory bibliotek, mapuje tagi i przełącza namespace ICEfaces na PrimeFaces.
   - pl.demo.ice.rewrite.IcefacesTagsToPrimeFaces:
+      useIcePartialSubmitAttribute: '${migration.use-ice-partial-submit-attribute}'
+      partialSubmitListenerPackage: pl.demo.ice.rewrite
+      partialSubmitListenerPath: src/main/java/pl/demo/ice/rewrite/PartialSubmitPhaseListener.java
+      partialSubmitScriptPath: src/main/webapp/resources/js/primefaces-partial-submit.js
+      partialSubmitElVersion: '${migration.jakarta-el.version}'
       tagsMigratedLater:
         - outputResource
-  # Ta aplikacja oczekuje przetwarzania i odświeżania całego formularza po akcjach AJAX.
-  - org.openrewrite.xml.AddTagAttribute:
-      elementName: //p:commandLink
-      attributeName: process
-      newValue: '@form'
-  - org.openrewrite.xml.AddTagAttribute:
-      elementName: //p:commandLink
-      attributeName: update
-      newValue: '@form'
-  - org.openrewrite.xml.AddTagAttribute:
-      elementName: //p:menuitem
-      attributeName: process
-      newValue: '@form'
-  - org.openrewrite.xml.AddTagAttribute:
-      elementName: //p:menuitem
-      attributeName: update
-      newValue: '@form'
-  - org.openrewrite.xml.AddTagAttribute:
-      elementName: //p:commandButton
-      attributeName: process
-      newValue: '@form'
+        - panelTooltip
   # The fixture editor has no sanitizer dependency and does not persist submitted markup.
   - org.openrewrite.xml.AddTagAttribute:
       elementName: //p:textEditor
       attributeName: secure
       newValue: 'false'
-  - org.openrewrite.xml.AddTagAttribute:
-      elementName: //p:commandButton
-      attributeName: update
-      newValue: '@form'
 ---
 type: specs.openrewrite.org/v1beta/recipe
 name: pl.demo.ice.migrate.RootFlowUrlChanges
@@ -337,15 +285,26 @@ recipeList:
         package pl.demo.ice.web;
 
         import jakarta.servlet.http.HttpServletRequest;
+        import jakarta.servlet.http.HttpSession;
         import org.springframework.webflow.context.servlet.DefaultFlowUrlHandler;
+        import java.util.UUID;
 
         /** Utrzymuje adresy Web Flow w katalogu głównym aplikacji i odtwarza stan wykonania po odesłaniu formularza. */
         public class RootFlowUrlHandler extends DefaultFlowUrlHandler {
             private static final String EXECUTION_KEY = RootFlowUrlHandler.class.getName() + ".executionKey";
 
+            private static final String DEPLOYMENT_KEY = RootFlowUrlHandler.class.getName() + ".deployment";
+            private static final String DEPLOYMENT_ID = UUID.randomUUID().toString();
+
             /** Odczytuje aktywne wykonanie z parametrów żądania lub sesji. */
             @Override
             public String getFlowExecutionKey(HttpServletRequest request) {
+                HttpSession session = request.getSession();
+                if (!DEPLOYMENT_ID.equals(session.getAttribute(DEPLOYMENT_KEY))) {
+                    session.invalidate();
+                    request.getSession(true).setAttribute(DEPLOYMENT_KEY, DEPLOYMENT_ID);
+                    return null;
+                }
                 String key = request.getParameter("execution");
                 if (key == null || key.isBlank()) {
                     key = request.getParameter("jakarta.faces.ViewState");
@@ -511,8 +470,6 @@ recipeList:
   # Migruje deklaracje DBCP, Hibernate i konfiguratora placeholderów przez reguły pluginu.
   - pl.demo.ice.rewrite.MigrateSpringInfrastructure:
       phase: legacy
-  # Uzupełnia integrację Spring Faces i adresy schematów już w receptach Rewrite.
-  - pl.demo.ice.rewrite.UpgradeSpringFacesIntegration
 ---
 type: specs.openrewrite.org/v1beta/recipe
 name: pl.demo.ice.migrate.RemovePrimeFacesRedirectOnPause
@@ -585,69 +542,46 @@ preconditions:
       filePattern: src/main/webapp/extras/coverage.xhtml
 recipeList:
   - org.openrewrite.text.FindAndReplace:
+      find: '<h:panelGroup(?=[^>]*\bstyleClass="compatibility-tooltip-target")(?=[^>]*\bpanelTooltip="coverageTooltip")[^>]*>'
+      regex: true
+      replace: '<h:panelGroup id="coverageTooltipTarget" styleClass="compatibility-tooltip-target">'
+  - org.openrewrite.text.FindAndReplace:
+      find: '(?s)<ice:panelTooltip\b(?=[^>]*\bid="coverageTooltip")(?=[^>]*\bstyleClass="compatibility-tooltip")[^>]*>.*?</ice:panelTooltip>'
+      regex: true
+      replace: |-
+        <p:tooltip id="coverageTooltip" styleClass="compatibility-tooltip" for="coverageTooltipTarget"><div><h:outputText value="Podpowiedź"/></div><div><h:outputText value="Informacje o użytkowniku"/></div>
+        </p:tooltip>
+  - org.openrewrite.text.FindAndReplace:
       find: '(?s)<p:autoComplete id="suggestionField"[^>]*>.*?</p:autoComplete>'
       regex: true
       replace: |-
         <p:autoComplete id="suggestionField" value="#{componentsBean.coverageSuggestion}"
                         completeMethod="#{componentsBean.completeCoverageSuggestions}" minQueryLength="1" queryDelay="250"/>
+
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: pl.demo.ice.migrate.AddPrimeFacesAutocompleteMethod
+displayName: Add the PrimeFaces autocomplete adapter for the coverage fixture
+description: Add the query method required by the migrated coverage autocomplete.
+preconditions:
+  - org.openrewrite.FindSourceFiles:
+      filePattern: src/main/java/pl/demo/ice/extras/ComponentsBean.java
+recipeList:
   - org.openrewrite.text.FindAndReplace:
-      find: '(?s)([ ]*)<p:commandLink\b(?=[^>]*\bvalue="Pokaż potwierdzenie")[^>]*/>'
+      filePattern: src/main/java/pl/demo/ice/extras/ComponentsBean.java
+      find: '(?s)\A(?!.*\bcompleteCoverageSuggestions\s*\()(.*?)(    public List<SelectItem> getCoverageSuggestions\(\) \{)'
       regex: true
-      replace: |-
-        $1<p:commandLink id="coverageConfirmLink" value="Pokaż potwierdzenie" partialSubmit="true" process="@form" update="@form">
-        $1  <p:confirm header="Potwierdzenie" message="Potwierdź operację" icon="pi pi-exclamation-triangle"/>
-        $1</p:commandLink>
-  - org.openrewrite.text.FindAndReplace:
-      find: '(?s)([ ]*)<p:confirmDialog id="coverageConfirmation"[^>]*/>'
-      regex: true
-      replace: |-
-        $1<p:confirmDialog id="coverageConfirmation" global="true" header="Potwierdzenie">
-        $1  <p:commandButton value="Tak" type="button" styleClass="ui-confirmdialog-yes" icon="pi pi-check"/>
-        $1  <p:commandButton value="Nie" type="button" styleClass="ui-confirmdialog-no" icon="pi pi-times"/>
-        $1</p:confirmDialog>
-  - org.openrewrite.text.FindAndReplace:
-      find: '<h:panelGroup styleClass="compatibility-context-target" menuPopup="coverageContextMenu">'
-      replace: '<h:panelGroup id="compatibilityContextTarget" styleClass="compatibility-context-target">'
-  - org.openrewrite.text.FindAndReplace:
-      find: '<p:contextMenu id="coverageContextMenu">'
-      replace: '<p:contextMenu id="coverageContextMenu" for="compatibilityContextTarget">'
-  - org.openrewrite.text.FindAndReplace:
-      find: 'link="../"'
-      replace: 'url="#{request.contextPath}/"'
-  - org.openrewrite.text.FindAndReplace:
-      find: '<a class="compatibility-back" href="../">'
-      replace: '<a class="compatibility-back" href="#{request.contextPath}/">'
-  - org.openrewrite.text.FindAndReplace:
-      find: '(?s)([ ]*)<p:dialog id="coveragePopup".*?</p:dialog>'
-      regex: true
-      replace: |-
-        $1<p:dialog id="coveragePopup" header="Okno ICEfaces" visible="#{componentsBean.coveragePopupVisible}"
-        $1          draggable="true" styleClass="compatibility-popup">
-        $1  <h:panelGroup>
-        $1    <h:outputText value="Przykładowe okno ICEfaces"/>
-        $1    <p:commandLink id="coveragePopupClose" value="Zamknij" actionListener="#{componentsBean.hideCoveragePopup}"
-        $1                   partialSubmit="true" process="@form" update="@form"/>
-        $1  </h:panelGroup>
-        $1</p:dialog>
-  - org.openrewrite.text.FindAndReplace:
-      find: '<h:panelGroup styleClass="compatibility-tooltip-target" panelTooltip="coverageTooltip">'
-      replace: '<h:panelGroup id="coverageTooltipTarget" styleClass="compatibility-tooltip-target">'
-  - org.openrewrite.text.FindAndReplace:
-      find: '(?s)<p:tooltip id="coverageTooltip".*?</p:tooltip>'
-      regex: true
-      replace: '<p:tooltip id="coverageTooltip" for="coverageTooltipTarget" value="Informacje o użytkowniku" styleClass="compatibility-tooltip"/>'
-  - org.openrewrite.text.FindAndReplace:
-      find: '(?s)([ ]*)<p:divider dividerPosition="50" orientation="vertical" styleClass="compatibility-divider">.*?</p:divider>'
-      regex: true
-      replace: |-
-        $1<p:splitter id="coverageSplitter" layout="horizontal" style="height: 150px" styleClass="compatibility-divider">
-        $1  <p:splitterPanel styleClass="compatibility-divider-pane">
-        $1    <h:outputText value="Pierwszy panel"/>
-        $1  </p:splitterPanel>
-        $1  <p:splitterPanel styleClass="compatibility-divider-pane">
-        $1    <h:outputText value="Drugi panel"/>
-        $1  </p:splitterPanel>
-        $1</p:splitter>
+      replace: |2-
+        $1    public List<String> completeCoverageSuggestions(String query) {
+                String prefix = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+                List<String> suggestions = new ArrayList<String>();
+                for (String option : SUGGESTION_OPTIONS) {
+                    if (prefix.isEmpty() || option.startsWith(prefix)) suggestions.add(option);
+                }
+                return suggestions;
+            }
+
+        $2
 ---
 type: specs.openrewrite.org/v1beta/recipe
 name: pl.demo.ice.migrate.ReportDownloadToPrimeFaces
@@ -743,3 +677,27 @@ recipeList:
   - org.openrewrite.xml.RemoveXmlTag:
       xPath: "//*[local-name()='bean'][@id='reportFlowAction']"
 
+
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: pl.demo.ice.migrate.ConfigureFacesDescriptors
+displayName: Migrate Faces descriptors and configure ICE integration
+description: Migrate legacy Faces configuration and configure the application Spring Faces integration.
+recipeList:
+  - org.openrewrite.xml.CreateXmlFile:
+      relativeFileName: src/main/webapp/WEB-INF/faces-config.xml
+      fileContents: |
+        <?xml version="1.0" encoding="UTF-8"?>
+        <faces-config/>
+  - org.openrewrite.xml.RemoveXmlTag:
+      fileMatcher: '**/faces-config.xml'
+      xPath: "//*[local-name()='lifecycle']/*[local-name()='phase-listener' and text()='pl.demo.ice.web.SessionFlowPhaseListener']"
+  - org.openrewrite.xml.RemoveXmlTag:
+      fileMatcher: '**/faces-config.xml'
+      xPath: "//*[local-name()='application']/*[local-name()='variable-resolver' and text()='org.springframework.web.jsf.DelegatingVariableResolver']"
+  - org.openrewrite.xml.RemoveXmlTag:
+      fileMatcher: '**/faces-config.xml'
+      xPath: "//*[local-name()='application']/*[local-name()='variable-resolver' and text()='org.springframework.web.jsf.WebApplicationContextVariableResolver']"
+  - pl.demo.ice.rewrite.CreateSpringFacesDispatcher:
+      flowUrlHandlerClass: pl.demo.ice.web.RootFlowUrlHandler
+      flowUrlHandlerId: rootFlowUrlHandler

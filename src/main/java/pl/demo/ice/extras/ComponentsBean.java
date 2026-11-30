@@ -3,8 +3,11 @@ package pl.demo.ice.extras;
 import pl.demo.ice.service.UserOperations;
 import pl.demo.ice.service.UserSummary;
 
+import javax.faces.application.FacesMessage;
+import javax.faces.context.FacesContext;
 import javax.faces.event.ActionEvent;
 import javax.faces.event.ValueChangeEvent;
+import javax.faces.event.PhaseId;
 import javax.faces.model.SelectItem;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -15,39 +18,72 @@ import java.util.Locale;
 
 /** Session state and actions used by the component compatibility page. */
 public class ComponentsBean {
+    private static final int COVERAGE_PAGE_SIZE = 2;
     private static final List<String> SUGGESTION_OPTIONS = Arrays.asList(
             "admin", "administrator", "anna", "user");
 
     private UserOperations userService;
     private String coverageLogin;
     private String coveragePassword;
+    private Integer coverageNumber;
+    private String coverageRegion = "north";
+    private String coverageCity = "gdansk";
+    private String coverageSelectPhase = "";
     private String coverageRole = "admin";
+    private String coverageRadioRole = "admin";
     private String[] coverageRoles = new String[0];
+    private String[] coverageCheckedRoles = new String[0];
     private String coverageSuggestion;
-    private String coverageUserFilter;
+    private String coverageLoginFilter;
+    private String coverageFirstNameFilter;
+    private String coverageLastNameFilter;
+    private int coveragePageIndex;
     private String coverageSortColumn = "login";
     private boolean coverageSortAscending = true;
     private boolean coveragePopupVisible;
-
-    public String applyCoverageUserFilter() { return null; }
-
-    public String clearCoverageUserFilter() {
-        coverageUserFilter = "";
+    public String validateCoverageRequired() {
+        FacesContext.getCurrentInstance().addMessage(null,
+                new FacesMessage("Pole zostało poprawnie sprawdzone."));
         return null;
     }
+
+    public String applyCoverageUserFilter() {
+        coveragePageIndex = 0;
+        return null;
+    }
+
+    public String clearCoverageUserFilter() {
+        coverageLoginFilter = "";
+        coverageFirstNameFilter = "";
+        coverageLastNameFilter = "";
+        coveragePageIndex = 0;
+        return null;
+    }
+
+    public void changeCoverageRegion(ValueChangeEvent event) {
+        if (!PhaseId.INVOKE_APPLICATION.equals(event.getPhaseId())) {
+            event.setPhaseId(PhaseId.INVOKE_APPLICATION);
+            event.queue();
+            return;
+        }
+        coverageSelectPhase = event.getPhaseId().toString();
+        coverageCity = "south".equals(event.getNewValue()) ? "krakow" : "gdansk";
+    }
+
+    public List<SelectItem> getCoverageCities() {
+        return "south".equals(coverageRegion)
+                ? Arrays.asList(new SelectItem("krakow", "Kraków"), new SelectItem("wroclaw", "Wrocław"))
+                : Arrays.asList(new SelectItem("gdansk", "Gdańsk"), new SelectItem("torun", "Toruń"));
+    }
+    public String getCoverageRegion() { return coverageRegion; }
+    public void setCoverageRegion(String coverageRegion) { this.coverageRegion = coverageRegion; }
+    public String getCoverageCity() { return coverageCity; }
+    public void setCoverageCity(String coverageCity) { this.coverageCity = coverageCity; }
+    public String getCoverageSelectPhase() { return coverageSelectPhase; }
 
     public void updateCoverageSuggestions(ValueChangeEvent event) {
         Object value = event.getNewValue();
         coverageSuggestion = value == null ? null : value.toString();
-    }
-
-    public List<String> completeCoverageSuggestions(String query) {
-        String prefix = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        List<String> suggestions = new ArrayList<String>();
-        for (String option : SUGGESTION_OPTIONS) {
-            if (prefix.isEmpty() || option.startsWith(prefix)) suggestions.add(option);
-        }
-        return suggestions;
     }
 
     public List<SelectItem> getCoverageSuggestions() {
@@ -60,12 +96,19 @@ public class ComponentsBean {
     }
 
     public List<UserSummary> getCoverageUsers() {
-        String filter = coverageUserFilter == null ? "" : coverageUserFilter.trim().toLowerCase(Locale.ROOT);
+        List<UserSummary> users = getFilteredCoverageUsers();
+        return users;
+    }
+
+    private List<UserSummary> getFilteredCoverageUsers() {
+        String loginFilter = normalizeFilter(coverageLoginFilter);
+        String firstNameFilter = normalizeFilter(coverageFirstNameFilter);
+        String lastNameFilter = normalizeFilter(coverageLastNameFilter);
         List<UserSummary> results = new ArrayList<UserSummary>();
         for (UserSummary user : userService.findAll()) {
-            if (filter.isEmpty() || containsIgnoreCase(user.getLogin(), filter)
-                    || containsIgnoreCase(user.getImie(), filter)
-                    || containsIgnoreCase(user.getNazwisko(), filter)) {
+            if (containsIgnoreCase(user.getLogin(), loginFilter)
+                    && containsIgnoreCase(user.getImie(), firstNameFilter)
+                    && containsIgnoreCase(user.getNazwisko(), lastNameFilter)) {
                 results.add(user);
             }
         }
@@ -78,6 +121,33 @@ public class ComponentsBean {
         });
         if (!coverageSortAscending) Collections.reverse(results);
         return results;
+    }
+
+    public String previousCoveragePage() {
+        if (coveragePageIndex > 0) coveragePageIndex--;
+        return null;
+    }
+
+    public String nextCoveragePage() {
+        if (coveragePageIndex + 1 < getCoveragePageCount()) coveragePageIndex++;
+        return null;
+    }
+
+    public int getCoveragePageNumber() { return coveragePageIndex + 1; }
+    public int getCoveragePageSize() { return COVERAGE_PAGE_SIZE; }
+    public int getCoverageFirstRow() { return coveragePageIndex * COVERAGE_PAGE_SIZE; }
+    public void setCoverageFirstRow(int firstRow) {
+        coveragePageIndex = Math.max(0, firstRow) / COVERAGE_PAGE_SIZE;
+    }
+    public boolean isCoveragePreviousPageDisabled() { return coveragePageIndex == 0; }
+    public boolean isCoverageNextPageDisabled() { return coveragePageIndex + 1 >= getCoveragePageCount(); }
+
+    public int getCoveragePageCount() {
+        return Math.max(1, (getFilteredCoverageUsers().size() + COVERAGE_PAGE_SIZE - 1) / COVERAGE_PAGE_SIZE);
+    }
+
+    private static String normalizeFilter(String filter) {
+        return filter == null ? "" : filter.trim().toLowerCase(Locale.ROOT);
     }
 
     private static boolean containsIgnoreCase(String value, String filter) {
@@ -98,14 +168,24 @@ public class ComponentsBean {
     public void setCoverageLogin(String coverageLogin) { this.coverageLogin = coverageLogin; }
     public String getCoveragePassword() { return coveragePassword; }
     public void setCoveragePassword(String coveragePassword) { this.coveragePassword = coveragePassword; }
+    public Integer getCoverageNumber() { return coverageNumber; }
+    public void setCoverageNumber(Integer coverageNumber) { this.coverageNumber = coverageNumber; }
     public String getCoverageRole() { return coverageRole; }
     public void setCoverageRole(String coverageRole) { this.coverageRole = coverageRole; }
+    public String getCoverageRadioRole() { return coverageRadioRole; }
+    public void setCoverageRadioRole(String coverageRadioRole) { this.coverageRadioRole = coverageRadioRole; }
     public String[] getCoverageRoles() { return coverageRoles; }
     public void setCoverageRoles(String[] coverageRoles) { this.coverageRoles = coverageRoles; }
+    public String[] getCoverageCheckedRoles() { return coverageCheckedRoles; }
+    public void setCoverageCheckedRoles(String[] coverageCheckedRoles) { this.coverageCheckedRoles = coverageCheckedRoles; }
     public String getCoverageSuggestion() { return coverageSuggestion; }
     public void setCoverageSuggestion(String coverageSuggestion) { this.coverageSuggestion = coverageSuggestion; }
-    public String getCoverageUserFilter() { return coverageUserFilter; }
-    public void setCoverageUserFilter(String coverageUserFilter) { this.coverageUserFilter = coverageUserFilter; }
+    public String getCoverageLoginFilter() { return coverageLoginFilter; }
+    public void setCoverageLoginFilter(String coverageLoginFilter) { this.coverageLoginFilter = coverageLoginFilter; }
+    public String getCoverageFirstNameFilter() { return coverageFirstNameFilter; }
+    public void setCoverageFirstNameFilter(String coverageFirstNameFilter) { this.coverageFirstNameFilter = coverageFirstNameFilter; }
+    public String getCoverageLastNameFilter() { return coverageLastNameFilter; }
+    public void setCoverageLastNameFilter(String coverageLastNameFilter) { this.coverageLastNameFilter = coverageLastNameFilter; }
     public String getCoverageSortColumn() { return coverageSortColumn; }
     public void setCoverageSortColumn(String coverageSortColumn) { this.coverageSortColumn = coverageSortColumn; }
     public boolean isCoverageSortAscending() { return coverageSortAscending; }
