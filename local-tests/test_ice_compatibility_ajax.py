@@ -38,6 +38,27 @@ def main():
                 failures.append(label)
                 print(f"FAIL {label}: {details or 'assertion failed'}", file=sys.stderr)
 
+        def select_region(region, value, expected):
+            page.evaluate("""() => {
+                window.__regionUpdates = 0;
+                window.__regionObserver?.disconnect();
+                window.__regionObserver = new MutationObserver(() => window.__regionUpdates++);
+                window.__regionObserver.observe(document.getElementById('mainForm'),
+                    {childList: true, subtree: true, attributes: true, characterData: true});
+            }""")
+            with page.expect_response(lambda response: response.request.method == "POST"
+                                      and "/block/send-receive-updates" in response.url
+                                      and parse_qs(response.request.post_data or "").get("ice.event.target") == ["mainForm:coverageRegion"]) as response:
+                region.select_option(value)
+            check(response.value.status == 200, "region change AJAX")
+            page.wait_for_function("() => window.__regionUpdates > 0")
+            page.evaluate("() => window.__regionObserver.disconnect()")
+            if expected is not None:
+                page.wait_for_function("""expected => {
+                const city = document.getElementById('mainForm:coverageCity');
+                return city && [...city.options].map(option => option.value).join(',') === expected.join(',');
+            }""", arg=expected)
+
         def ajax(label, locator, expected_text=None):
             control_id = locator.get_attribute("id")
 
@@ -249,6 +270,12 @@ def main():
             message = page.get_by_text("Value is required.", exact=False).last
             check(message.evaluate("el => getComputedStyle(el).color") == "rgb(191, 80, 96)",
                   "validation message is red in compatibility panel")
+            region = page.locator('[id="mainForm:coverageRegion"]')
+            city = page.locator('[id="mainForm:coverageCity"]')
+            select_region(region, "south", ["krakow", "wroclaw"])
+            check(city.locator("option").evaluate_all("items => items.map(item => item.value)") == ["krakow", "wroclaw"]
+                  and city.input_value() == "krakow",
+                  "dependent city updates after required validation error")
             page.locator(ACTION_SELECTORS["coverage_login_filter"]).fill("alice")
             ajax("filter with validation error", page.locator(ACTION_SELECTORS["coverage_filter"]))
             check(table_logins() == ["alice"], "table filtering works after validation error")
@@ -265,6 +292,7 @@ def main():
             check(roles.evaluate("e => [...e.options].filter(o => o.selected).map(o => o.value)") == ["admin", "user"],
                   "multi-select values survive valid submission")
 
+            select_region(region, "north", ["gdansk", "torun"])
             number = page.locator('[id="mainForm:coverageNumber"]')
             number.fill("99")
             page.locator('[id="mainForm:roleField"]').select_option("user")
@@ -272,6 +300,15 @@ def main():
             page.wait_for_timeout(300)
             check(number.input_value() == "99" and "Wybrana rola: admin" in page.locator('[id="mainForm:roleStatus"]').inner_text(),
                   "invalid unrelated field blocks partial submit as in ICEfaces")
+            region = page.locator('[id="mainForm:coverageRegion"]')
+            city = page.locator('[id="mainForm:coverageCity"]')
+            select_region(region, "south", None)
+            check(number.input_value() == "99"
+                  and city.locator("option").evaluate_all("items => items.map(item => item.value)") == ["gdansk", "torun"]
+                  and city.input_value() == "gdansk"
+                  and "INVOKE_APPLICATION" in page.locator('[id="mainForm:coverageSelectPhase"]').inner_text(),
+                  "invalid number prevents dependent city update",
+                  f"region={region.input_value()!r}; city={city.input_value()!r}; options={city.locator('option').evaluate_all('items => items.map(item => item.value)')!r}; phase={page.locator('[id=\"mainForm:coverageSelectPhase\"]').inner_text()!r}; messages={page.locator('body').inner_text()[-250:]!r}")
             number.fill("5")
 
             page.locator('[id="mainForm:loginField"]').fill("coverage-test")

@@ -22,9 +22,10 @@ import org.primefaces.behavior.ajax.AjaxBehavior;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-/** Preserve ICEfaces partial-submit validation without narrowing form processing. */
+/** Preserve ICEfaces partial-submit rendering and source-specific event processing. */
 public class PartialSubmitPhaseListener implements PhaseListener {
     private static final String KEY = PartialSubmitPhaseListener.class.getName();
+    private static final String GENERATED = KEY + ".generatedBehavior";
     private record Required(boolean value, ValueExpression expression) {}
 
     public PhaseId getPhaseId() { return PhaseId.ANY_PHASE; }
@@ -46,33 +47,40 @@ public class PartialSubmitPhaseListener implements PhaseListener {
         boolean partialSubmit = Boolean.parseBoolean(String.valueOf(
                 source[0].getAttributes().get("icePartialSubmit")));
         if (!partialSubmit) return;
+        if (source[0] instanceof ClientBehaviorHolder holder
+                && !Boolean.TRUE.equals(source[0].getAttributes().get(GENERATED))
+                && holder.getClientBehaviors().values().stream().anyMatch(behaviors -> !behaviors.isEmpty())) return;
         UIComponent form = source[0];
         while (form != null && !(form instanceof UIForm)) form = form.getParent();
         if (form == null) return;
         PartialViewContext partial = context.getPartialViewContext();
-        partial.getExecuteIds().add(form.getClientId(context));
+        boolean immediate = Boolean.parseBoolean(String.valueOf(source[0].getAttributes().get("immediate")));
+        partial.getExecuteIds().add((immediate ? source[0] : form).getClientId(context));
         partial.getRenderIds().add(form.getClientId(context));
-        Map<UIInput, Required> changed = new IdentityHashMap<>();
-        disableRequired(form, source[0], changed);
-        context.getExternalContext().getRequestMap().put(KEY, changed);
+        if (!immediate) {
+            Map<UIInput, Required> changed = new IdentityHashMap<>();
+            disableRequired(form, source[0], changed);
+            context.getExternalContext().getRequestMap().put(KEY, changed);
+        }
     }
 
     private void disableRequired(UIComponent component, UIComponent source, Map<UIInput, Required> changed) {
-        if (component instanceof UIInput input && component != source && input.isValid()) {
+        if (component instanceof UIInput input && component != source) {
             ValueExpression expression = input.getValueExpression("required");
-            if (expression != null || input.isRequired()) {
+            boolean emptyValue = input.getSubmittedValue() == null
+                    || input.getSubmittedValue().toString().isBlank();
+            boolean staleEmptyValidation = !input.isValid() && emptyValue;
+            if (expression != null || input.isRequired() || staleEmptyValidation) {
                 changed.put(input, new Required(input.isRequired(), expression));
+                if (staleEmptyValidation) input.setValid(true);
                 if (expression != null) {
                     input.setValueExpression("required", FacesContext.getCurrentInstance().getApplication()
-                            .getExpressionFactory().createValueExpression(contextEL(), "#{false}", Boolean.class));
+                            .getExpressionFactory().createValueExpression(FacesContext.getCurrentInstance().getELContext(),
+                                    "#{false}", Boolean.class));
                 } else input.setRequired(false);
             }
         }
         component.getFacetsAndChildren().forEachRemaining(child -> disableRequired(child, source, changed));
-    }
-
-    private jakarta.el.ELContext contextEL() {
-        return FacesContext.getCurrentInstance().getELContext();
     }
 
     @SuppressWarnings("unchecked")
@@ -109,9 +117,11 @@ public class PartialSubmitPhaseListener implements PhaseListener {
             if (event == null || !holder.getEventNames().contains(event)) return VisitResult.ACCEPT;
             if (!holder.getClientBehaviors().getOrDefault(event, java.util.List.of()).isEmpty()) return VisitResult.ACCEPT;
             AjaxBehavior behavior = (AjaxBehavior) context.getApplication().createBehavior(AjaxBehavior.BEHAVIOR_ID);
-            behavior.setProcess("@form");
+            boolean immediate = Boolean.parseBoolean(String.valueOf(component.getAttributes().get("immediate")));
+            behavior.setProcess(immediate ? "@this" : "@form");
             behavior.setUpdate("@form");
             holder.addClientBehavior(event, behavior);
+            component.getAttributes().put(GENERATED, true);
             return VisitResult.ACCEPT;
         });
     }

@@ -50,7 +50,7 @@
                 </div>
                 <div class="compatibility-field">
                   <ice:outputLabel for="coverageRegion" value="Region"/>
-                  <ice:selectOneMenu id="coverageRegion" value="#{componentsBean.coverageRegion}"
+                  <ice:selectOneMenu id="coverageRegion" value="#{componentsBean.coverageRegion}" immediate="true"
                                      partialSubmit="true" valueChangeListener="#{componentsBean.changeCoverageRegion}">
                     <f:selectItem itemLabel="Północ" itemValue="north"/>
                     <f:selectItem itemLabel="Południe" itemValue="south"/>

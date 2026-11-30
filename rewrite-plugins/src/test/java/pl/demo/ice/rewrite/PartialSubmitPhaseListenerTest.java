@@ -2,6 +2,8 @@ package pl.demo.ice.rewrite;
 
 import jakarta.faces.component.UICommand;
 import jakarta.faces.component.UIForm;
+import jakarta.faces.component.UISelectOne;
+import jakarta.faces.component.behavior.ClientBehavior;
 import jakarta.faces.component.UIViewRoot;
 import jakarta.faces.component.visit.VisitCallback;
 import jakarta.faces.component.visit.VisitContext;
@@ -69,8 +71,42 @@ class PartialSubmitPhaseListenerTest {
             listener.afterPhase(event);
             assertEquals(List.of("form:existing", "form"), execute);
             assertEquals(List.of("result", "form"), render);
+            execute.clear();
+            render.clear();
+            when(legacy.getAttributes()).thenReturn(Map.of("icePartialSubmit", true, "immediate", true));
+            listener.afterPhase(event);
+            assertEquals(List.of("form:legacy"), execute);
+            assertEquals(List.of("form"), render);
         }
     }
+    @Test
+    void preservesExplicitAjaxBehavior() {
+        FacesContext context = mock(FacesContext.class);
+        ExternalContext external = mock(ExternalContext.class);
+        UIViewRoot root = mock(UIViewRoot.class);
+        UISelectOne source = mock(UISelectOne.class);
+        VisitContext visit = mock(VisitContext.class);
+        PhaseEvent event = mock(PhaseEvent.class);
+        when(event.getPhaseId()).thenReturn(PhaseId.RESTORE_VIEW);
+        when(event.getFacesContext()).thenReturn(context);
+        when(context.getExternalContext()).thenReturn(external);
+        when(external.getRequestParameterMap()).thenReturn(Map.of("jakarta.faces.source", "f:select"));
+        when(context.getViewRoot()).thenReturn(root);
+        when(source.getClientId(context)).thenReturn("f:select");
+        when(source.getAttributes()).thenReturn(Map.of("icePartialSubmit", true));
+        when(source.getClientBehaviors()).thenReturn(Map.of("valueChange", List.of(mock(ClientBehavior.class))));
+        when(root.visitTree(any(), any())).thenAnswer(call -> {
+            VisitCallback callback = call.getArgument(1);
+            callback.visit(visit, source);
+            return true;
+        });
+        try (var factory = mockStatic(VisitContext.class)) {
+            factory.when(() -> VisitContext.createVisitContext(context)).thenReturn(visit);
+            new PartialSubmitPhaseListener().afterPhase(event);
+            verify(context, never()).getPartialViewContext();
+        }
+    }
+
     @Test
     void ignoresNonAjaxRequestsAndOtherPhases() {
         FacesContext context = mock(FacesContext.class);

@@ -82,6 +82,18 @@ def main():
                   and not current.query and not current.fragment,
                   label + " keeps clean application URL", page.url)
 
+        def select_partial(locator, value, source):
+            page.evaluate("""() => {
+                window.__partialCompleted = false;
+                jQuery(document).one('pfAjaxComplete', () => { window.__partialCompleted = true; });
+            }""")
+            with page.expect_response(lambda response: response.request.method == "POST"
+                                      and response.request.headers.get("faces-request", "").lower() == "partial/ajax"
+                                      and parse_qs(response.request.post_data or "").get("jakarta.faces.source") == [source]) as response:
+                locator.select_option(value)
+            page.wait_for_function("() => window.__partialCompleted === true")
+            return response.value
+
         def sort_ajax(label, header):
             table_id = header.get_attribute("id").rsplit(":", 1)[0]
 
@@ -291,6 +303,22 @@ def main():
             message = page.get_by_text("Pole wymagane nie może być puste.", exact=False).last
             check(message.evaluate("el => getComputedStyle(el).color") == "rgb(191, 80, 96)",
                   "validation message is red in compatibility panel")
+            region = page.locator('[id="mainForm:coverageRegion_input"]')
+            city = page.locator('[id="mainForm:coverageCity_input"]')
+            select_partial(region, "south", "mainForm:coverageRegion")
+            region_label = page.locator('[id="mainForm:coverageRegion_label"]')
+            city_label = page.locator('[id="mainForm:coverageCity_label"]')
+            check(city.locator("option").evaluate_all("items => items.map(item => item.value)") == ["krakow", "wroclaw"]
+                  and region.input_value() == "south" and region_label.inner_text() == "Południe"
+                  and city.input_value() == "krakow" and city_label.inner_text() == "Kraków"
+                  and "INVOKE_APPLICATION" in page.locator('[id="mainForm:coverageSelectPhase"]').inner_text(),
+                  "dependent city updates after required validation error",
+                  f"region={region.input_value()!r}/{region_label.inner_text()!r}; city={city.input_value()!r}/{city_label.inner_text()!r}; phase={page.locator('[id=\"mainForm:coverageSelectPhase\"]').inner_text()!r}; messages={page.locator('body').inner_text()[-350:]!r}")
+            city_label.click()
+            city_options = page.locator('#mainForm\\:coverageCity_panel .ui-selectonemenu-item')
+            check(city_options.evaluate_all("items => items.map(item => item.innerText.trim())") == ["Kraków", "Wrocław"],
+                  "city menu shows refreshed options after required validation error")
+            page.keyboard.press("Escape")
             page.locator(ACTION_SELECTORS["coverage_login_filter"]).fill("alice")
             ajax("filter with validation error", page.locator(ACTION_SELECTORS["coverage_filter"]))
             check(table_logins() == ["alice"], "table filtering works after validation error")
@@ -307,23 +335,40 @@ def main():
             check(roles.evaluate("e => [...e.options].filter(o => o.selected).map(o => o.value)") == ["admin", "user"],
                   "multi-select values survive valid submission")
 
+            select_partial(region, "north", "mainForm:coverageRegion")
             number = page.locator('[id="mainForm:coverageNumber"]')
             number.fill("99")
-            with page.expect_response(lambda response: response.request.method == "POST"
-                                      and response.request.headers.get("faces-request", "").lower() == "partial/ajax"
-                                      and parse_qs(response.request.post_data or "").get("jakarta.faces.source") == ["mainForm:roleField"]) as role_response:
-                page.locator('[id="mainForm:roleField_input"]').select_option("user")
-            check(role_response.value.status == 200, "partial submit with invalid unrelated field AJAX")
-            page.wait_for_timeout(300)
+            role_response = select_partial(page.locator('[id="mainForm:roleField_input"]'), "user", "mainForm:roleField")
+            check(role_response.status == 200, "partial submit with invalid unrelated field AJAX")
             check(number.input_value() == "99" and "Wybrana rola: admin" in page.locator('[id="mainForm:roleStatus"]').inner_text(),
                   "invalid unrelated field blocks partial submit as in ICEfaces")
+            region = page.locator('[id="mainForm:coverageRegion_input"]')
+            city = page.locator('[id="mainForm:coverageCity_input"]')
+            select_partial(region, "south", "mainForm:coverageRegion")
+            region_label = page.locator('[id="mainForm:coverageRegion_label"]')
+            city_label = page.locator('[id="mainForm:coverageCity_label"]')
+            check(number.input_value() == "99"
+                  and city.locator("option").evaluate_all("items => items.map(item => item.value)") == ["gdansk", "torun"]
+                  and region.input_value() == "south" and region_label.inner_text() == "Południe"
+                  and city.input_value() == "gdansk" and city_label.inner_text() == "Gdańsk"
+                  and "INVOKE_APPLICATION" in page.locator('[id="mainForm:coverageSelectPhase"]').inner_text(),
+                  "invalid number prevents dependent city update as in ICEfaces",
+                  f"number={number.input_value()!r}; region={region.input_value()!r}/{region_label.inner_text()!r}; city={city.input_value()!r}/{city_label.inner_text()!r}; options={city.locator('option').evaluate_all('items => items.map(item => item.value)')!r}; phase={page.locator('[id=\"mainForm:coverageSelectPhase\"]').inner_text()!r}")
             number.fill("5")
 
             page.locator("#mainForm\\:loginField").fill("coverage-test")
             page.locator("#mainForm\\:passwordField").fill("coverage-secret")
             page.locator("#mainForm\\:requiredField").fill("wymagane")
-            page.locator("#mainForm\\:roleField_input").select_option("user")
-            page.wait_for_function("document.querySelector('[id=\"mainForm:roleStatus\"]')?.textContent.includes('user')")
+            role_input = page.locator("#mainForm\\:roleField_input")
+            if role_input.input_value() != "admin":
+                select_partial(role_input, "admin", "mainForm:roleField")
+                check("Wybrana rola: admin" in page.locator("#mainForm\\:roleStatus").inner_text(),
+                      "role returns to admin after correcting number",
+                      f"widget={role_input.input_value()!r}; status={page.locator('#mainForm\\:roleStatus').inner_text()!r}; number={number.input_value()!r}; messages={page.locator('body').inner_text()[-250:]!r}")
+            select_partial(role_input, "user", "mainForm:roleField")
+            check("Wybrana rola: user" in page.locator("#mainForm\\:roleStatus").inner_text(),
+                  "role changes to user after correcting number",
+                  f"widget={role_input.input_value()!r}; status={page.locator('#mainForm\\:roleStatus').inner_text()!r}; number={number.input_value()!r}; messages={page.locator('body').inner_text()[-250:]!r}")
             check(page.locator("#mainForm\\:roleField_input").input_value() == "user"
                   and "Wybrana rola: user" in page.locator("#mainForm\\:roleStatus").inner_text(),
                   "role selection refreshes dependent output")

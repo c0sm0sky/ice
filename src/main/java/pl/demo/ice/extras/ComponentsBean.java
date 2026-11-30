@@ -6,8 +6,8 @@ import pl.demo.ice.service.UserSummary;
 import javax.faces.application.FacesMessage;
 import javax.faces.context.FacesContext;
 import javax.faces.event.ActionEvent;
-import javax.faces.event.ValueChangeEvent;
 import javax.faces.event.PhaseId;
+import javax.faces.event.ValueChangeEvent;
 import javax.faces.model.SelectItem;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -67,6 +67,7 @@ public class ComponentsBean {
             return;
         }
         coverageSelectPhase = event.getPhaseId().toString();
+        coverageRegion = String.valueOf(event.getNewValue());
         coverageCity = "south".equals(event.getNewValue()) ? "krakow" : "gdansk";
     }
 

@@ -662,7 +662,10 @@ public final class IcefacesTagsToPrimeFaces extends Recipe {
                             updated = withoutAttribute(updated, "partialSubmit");
                             boolean hasAjax = updated.getChildren().stream().anyMatch(child -> child instanceof Xml.Tag nested
                                     && "ajax".equals(localName(nested.getName())) && nested.getName().startsWith("p:"));
-                            if (!hasAjax) updated = appendChild(updated, Xml.Tag.build("<p:ajax process=\"@form\" update=\"@form\" onstart=\"PrimeFacesPartialSubmit.capture(cfg.source)\" oncomplete=\"PrimeFacesPartialSubmit.restore()\" onerror=\"PrimeFacesPartialSubmit.clear()\" />"));
+                            if (!hasAjax) {
+                                String process = "true".equals(attribute(updated, "immediate")) ? "@this" : "@form";
+                                updated = appendChild(updated, Xml.Tag.build("<p:ajax process=\"" + process + "\" update=\"@form\" onstart=\"PrimeFacesPartialSubmit.capture(cfg.source)\" oncomplete=\"PrimeFacesPartialSubmit.restore()\" onerror=\"PrimeFacesPartialSubmit.clear()\" />"));
+                            }
                         }
                         return updated;
                     }
