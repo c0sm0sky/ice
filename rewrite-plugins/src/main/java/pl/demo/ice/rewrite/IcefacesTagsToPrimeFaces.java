@@ -95,7 +95,6 @@ public final class IcefacesTagsToPrimeFaces extends Recipe {
             Map.entry("panelStack", "przebuduj przełączanie paneli; p:tabView ma inną semantykę"),
             Map.entry("panelTooltip", "PrimeFaces nie ma równoważnych facetów header/body; przenieś treść i cel tooltipa do recepty projektu"),
             Map.entry("portlet", "zastąp kontenerem p:panel lub własnym układem portletu"),
-            Map.entry("rowSelector", "ustaw selectionMode i model zaznaczenia na p:dataTable/p:column"),
             Map.entry("setEventPhase", "przenieś obsługę do p:ajax i dobierz właściwy cykl przetwarzania JSF"),
             Map.entry("tabChangeListener", "obsłuż zmianę zakładki przez p:ajax event=tabChange"));
     private static final Map<String, String> JSF_AND_RENAMED_EQUIVALENTS = Map.ofEntries(
@@ -163,6 +162,7 @@ public final class IcefacesTagsToPrimeFaces extends Recipe {
         Set<String> unmappedTags = new LinkedHashSet<>(icefacesTags);
         unmappedTags.removeAll(mappings.keySet());
         unmappedTags.remove("dataPaginator"); // MigrateIcefacesDataPaginator handles this structural mapping.
+        unmappedTags.remove("rowSelector"); // MigrateIcefacesRowSelector infers the model and stable row key.
         if (!unmappedTags.equals(MANUAL_MIGRATIONS.keySet())) {
             Set<String> unclassified = new LinkedHashSet<>(unmappedTags);
             unclassified.removeAll(MANUAL_MIGRATIONS.keySet());
@@ -193,6 +193,7 @@ public final class IcefacesTagsToPrimeFaces extends Recipe {
         if (!tagsMigratedLater.contains("panelConfirmation")) recipes.add(new MigrateConfirmation());
         recipes.add(new MigrateIcefacesDataPaginator());
         recipes.add(new MigrateIcefacesTableSorting());
+        recipes.add(new MigrateIcefacesRowSelector());
         recipes.add(new org.openrewrite.xml.RemoveXmlTag(
                 "//*[local-name()='application']/*[local-name()='view-handler' and text()='com.icesoft.faces.facelets.D2DFaceletViewHandler']",
                 "**/faces-config.xml"));

@@ -230,6 +230,22 @@ def main():
             check(len(logins_before_sort) == 2 and len(sorted_logins) == 2 and has_sort_arrow,
                   "table sorts rows by first name", repr(sorted_logins))
 
+            selector_rows = page.locator("table.iceDatTbl tr[class*='iceDatTblRow']")
+            feedback = page.locator('[id$="coverageSelectionFeedbackText"]')
+            check(feedback.inner_text().strip() == "Nie wybrano wiersza",
+                  "empty selection is shown below the ICEfaces table", feedback.inner_text())
+            selected_row = selector_rows.nth(0)
+            selected_login = selected_row.locator("td").nth(0).inner_text().strip()
+            selected_class_before = selected_row.get_attribute("class")
+            with page.expect_response(lambda response: response.request.method == "POST"
+                                      and "/block/send-receive-updates" in response.url) as selection_response:
+                selected_row.click()
+            selected_class_after = selected_row.get_attribute("class")
+            check(selection_response.value.status == 200 and selected_class_after != selected_class_before,
+                  "rowSelector selects the clicked row in single-selection mode",
+                  repr({"before": selected_class_before, "after": selected_class_after}))
+            check(feedback.inner_text().strip() == "Wybrano wiersz: " + selected_login,
+                  "ICE selection immediately replaces the empty-selection outputText", feedback.inner_text())
             check(page.locator('[id="mainForm:requiredField"]').input_value() == "", "required field remains empty during table actions")
             first_page = sorted_logins
             paginator = page.locator('[id="mainForm:coveragePaginator"]')
@@ -242,6 +258,10 @@ def main():
             page.locator(ACTION_SELECTORS["coverage_login_filter"]).fill("alice")
             ajax("filter table AJAX", page.locator(ACTION_SELECTORS["coverage_filter"]))
             check(table_logins() == ["alice"], "table filter keeps matching user")
+            check(feedback.inner_text().strip()
+                  == "Wybrano wiersz: " + selected_login,
+                  "selection outputText reads the selected row from the bean",
+                  feedback.inner_text())
             ajax("clear login filter", page.locator(ACTION_SELECTORS["coverage_clear_filter"]))
             expected_login = table_logins()[0]
             first_name = page.locator("table.iceDatTbl tr[class*='iceDatTblRow'] td").nth(1).inner_text().strip()
@@ -271,6 +291,16 @@ def main():
             message = page.get_by_text("Value is required.", exact=False).last
             check(message.evaluate("el => getComputedStyle(el).color") == "rgb(191, 80, 96)",
                   "validation message is red in compatibility panel")
+            row_after_validation = page.locator("table.iceDatTbl tr[class*='iceDatTblRow']").nth(0)
+            row_class_before_validation_click = row_after_validation.get_attribute("class")
+            with page.expect_response(lambda response: response.request.method == "POST"
+                                      and "/block/send-receive-updates" in response.url) as row_after_validation_response:
+                row_after_validation.click()
+            check(row_after_validation_response.value.status == 200
+                  and row_after_validation.get_attribute("class") != row_class_before_validation_click,
+                  "rowSelector remains usable after required validation error",
+                  repr({"before": row_class_before_validation_click,
+                        "after": row_after_validation.get_attribute("class")}))
             region = page.locator('[id="mainForm:coverageRegion"]')
             city = page.locator('[id="mainForm:coverageCity"]')
             select_region(region, "south", ["krakow", "wroclaw"])

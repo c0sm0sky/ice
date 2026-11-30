@@ -147,6 +147,7 @@
                                first="#{componentsBean.coverageFirstRow}" sortColumn="#{componentsBean.coverageSortColumn}"
                                sortAscending="#{componentsBean.coverageSortAscending}" styleClass="compatibility-table">
                   <ice:column>
+                    <ice:rowSelector selectionListener="#{componentsBean.selectCoverageUser}"/>
                     <f:facet name="header">
                       <div class="compatibility-column-header">
                         <ice:commandSortHeader columnName="login" arrow="true" partialSubmit="true">
@@ -190,6 +191,9 @@
                   <f:facet name="next"><ice:outputText value="Następna"/></f:facet>
                   <f:facet name="last"><ice:outputText value="Ostatnia"/></f:facet>
                 </ice:dataPaginator>
+                <h:panelGroup id="coverageSelectionFeedback" layout="block" styleClass="compatibility-selection-feedback">
+                  <ice:outputText id="coverageSelectionFeedbackText" value="#{componentsBean.coverageSelectionFeedbackText}"/>
+                </h:panelGroup>
                 <div class="compatibility-filter-actions">
                   <ice:commandButton id="coverageFilter" value="Filtruj" action="#{componentsBean.applyCoverageUserFilter}" partialSubmit="true"/>
                   <ice:commandButton id="coverageClearFilter" value="Wyczyść" action="#{componentsBean.clearCoverageUserFilter}" partialSubmit="true"/>

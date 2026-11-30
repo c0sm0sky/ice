@@ -37,6 +37,7 @@ public class ComponentsBean {
     private String coverageLoginFilter;
     private String coverageFirstNameFilter;
     private String coverageLastNameFilter;
+    private UserSummary coverageUsersSelectedRow;
     private int coveragePageIndex;
     private String coverageSortColumn = "login";
     private boolean coverageSortAscending = true;
@@ -99,6 +100,17 @@ public class ComponentsBean {
     public List<UserSummary> getCoverageUsers() {
         List<UserSummary> users = getFilteredCoverageUsers();
         return users;
+    }
+
+    public void selectCoverageUser(Object event) {
+        try {
+            int row = ((Number) event.getClass().getMethod("getRow").invoke(event)).intValue();
+            boolean selected = Boolean.TRUE.equals(event.getClass().getMethod("isSelected").invoke(event));
+            List<UserSummary> users = getCoverageUsers();
+            coverageUsersSelectedRow = selected && row >= 0 && row < users.size() ? users.get(row) : null;
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalArgumentException("Nieobsługiwane zdarzenie wyboru wiersza", exception);
+        }
     }
 
     private List<UserSummary> getFilteredCoverageUsers() {
@@ -170,6 +182,13 @@ public class ComponentsBean {
     public String getCoverageLastNameFilter() { return coverageLastNameFilter; }
     public void setCoverageLastNameFilter(String coverageLastNameFilter) { this.coverageLastNameFilter = coverageLastNameFilter; }
     public String getCoverageSortColumn() { return coverageSortColumn; }
+    public UserSummary getCoverageUsersSelectedRow() { return coverageUsersSelectedRow; }
+    public void setCoverageUsersSelectedRow(UserSummary selectedRow) { this.coverageUsersSelectedRow = selectedRow; }
+    public String getCoverageSelectionFeedbackText() {
+        return coverageUsersSelectedRow == null
+                ? "Nie wybrano wiersza"
+                : "Wybrano wiersz: " + coverageUsersSelectedRow.getLogin();
+    }
     public void setCoverageSortColumn(String coverageSortColumn) { this.coverageSortColumn = coverageSortColumn; }
     public boolean isCoverageSortAscending() { return coverageSortAscending; }
     public void setCoverageSortAscending(boolean coverageSortAscending) {

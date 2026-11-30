@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.openrewrite.xml.Assertions.xml;
 
@@ -38,9 +39,11 @@ class IcefacesTagsToPrimeFacesTest implements RewriteTest {
                 .toList();
 
         assertEquals(57, mappings.size());
-        assertEquals(74, recipeSteps.size());
+        assertEquals(75, recipeSteps.size());
         assertTrue(recipeSteps.stream().anyMatch(MigrateIcefacesTableSorting.class::isInstance));
         assertTrue(recipeSteps.stream().anyMatch(MigrateIcefacesDataPaginator.class::isInstance));
+        assertTrue(recipeSteps.stream().anyMatch(MigrateIcefacesRowSelector.class::isInstance));
+        assertFalse(IcefacesTagsToPrimeFaces.getManualMigrations().containsKey("rowSelector"));
         assertTrue(recipeSteps.stream().anyMatch(ChangeTagAttributeKey.class::isInstance));
         assertEquals(3, recipeSteps.stream().filter(ChangeTagAttribute.class::isInstance).count());
         ChangeTagAttribute primefacesNamespace = recipeSteps.stream()
@@ -67,11 +70,12 @@ class IcefacesTagsToPrimeFacesTest implements RewriteTest {
                 .map(mapping -> mapping.getElementName().substring("//ice:".length()))
                 .collect(java.util.stream.Collectors.toSet());
         var manual = IcefacesTagsToPrimeFaces.getManualMigrations().keySet();
-        assertEquals(21, manual.size());
+        assertEquals(20, manual.size());
         assertTrue(java.util.Collections.disjoint(migrated, manual));
         var classified = new java.util.HashSet<>(migrated);
         classified.addAll(manual);
         classified.add("dataPaginator");
+        classified.add("rowSelector");
         assertEquals(IcefacesTagsToPrimeFaces.getIcefacesTagNames(), classified);
     }
 

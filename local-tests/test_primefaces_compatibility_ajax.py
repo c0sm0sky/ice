@@ -293,6 +293,45 @@ def main():
                   and active_sort in ("ascending", "descending"),
                   "table sorts rows by first name", repr(sorted_logins))
 
+            table_id = "mainForm:coverageUsersTable"
+            selection_feedback = page.locator('[id$="coverageSelectionFeedbackText"]')
+            initial_selection_feedback = selection_feedback.inner_text()
+            first_selected_row = page.locator(
+                f'#mainForm\\:coverageUsersTable tbody tr[data-rk="{sorted_logins[0]}"]')
+            replacement_row = page.locator(
+                f'#mainForm\\:coverageUsersTable tbody tr[data-rk="{sorted_logins[1]}"]')
+            page.evaluate("""() => {
+                window.__rowSelectionCompleted = false;
+                jQuery(document).one('pfAjaxComplete', () => { window.__rowSelectionCompleted = true; });
+            }""")
+            with page.expect_response(lambda response: response.request.method == "POST"
+                                      and response.request.headers.get("faces-request", "").lower() == "partial/ajax"
+                                      and parse_qs(response.request.post_data or "").get("jakarta.faces.source") == [table_id]):
+                first_selected_row.click()
+            page.wait_for_function("() => window.__rowSelectionCompleted === true")
+            first_row_selected = first_selected_row.get_attribute("aria-selected") == "true"
+            first_selection_feedback = selection_feedback.inner_text().strip()
+            page.evaluate("""() => {
+                window.__rowSelectionCompleted = false;
+                jQuery(document).one('pfAjaxComplete', () => { window.__rowSelectionCompleted = true; });
+            }""")
+            with page.expect_response(lambda response: response.request.method == "POST"
+                                      and response.request.headers.get("faces-request", "").lower() == "partial/ajax"
+                                      and parse_qs(response.request.post_data or "").get("jakarta.faces.source") == [table_id]):
+                replacement_row.click()
+            page.wait_for_function("() => window.__rowSelectionCompleted === true")
+            check(first_row_selected and first_selected_row.get_attribute("aria-selected") == "false"
+                  and replacement_row.get_attribute("aria-selected") == "true"
+                  and "Nie wybrano wiersza" in initial_selection_feedback
+                  and first_selection_feedback == f"Wybrano wiersz: {sorted_logins[0]}"
+                  and selection_feedback.inner_text().strip() == f"Wybrano wiersz: {sorted_logins[1]}",
+                  "row selection is single and a new row replaces the previous selection",
+                  repr({"initial_feedback": initial_selection_feedback,
+                        "first": first_selected_row.get_attribute("aria-selected"),
+                        "replacement": replacement_row.get_attribute("aria-selected"),
+                        "first_feedback": first_selection_feedback,
+                        "selection_binding": selection_feedback.inner_text()}))
+
             check(page.locator('#mainForm\\:requiredField').input_value() == "", "required field remains empty during table actions")
             first_page = sorted_logins
             paginator = page.locator('#mainForm\\:coverageUsersTable_paginator_bottom')
@@ -309,6 +348,10 @@ def main():
             page.locator(ACTION_SELECTORS["coverage_login_filter"]).fill("alice")
             ajax("filter table AJAX", page.locator(ACTION_SELECTORS["coverage_filter"]))
             check(table_logins() == ["alice"], "table filter keeps matching user")
+            check(selection_feedback.inner_text().strip()
+                  == f"Wybrano wiersz: {sorted_logins[1]}",
+                  "selection outputText reads the selected row from the bean",
+                  selection_feedback.inner_text())
             ajax("clear login filter", page.locator(ACTION_SELECTORS["coverage_clear_filter"]))
             expected_login = table_logins()[0]
             first_name = page.locator("div.compatibility-table tbody tr td").nth(1).inner_text().strip()
@@ -338,6 +381,19 @@ def main():
             message = page.get_by_text("Pole wymagane nie może być puste.", exact=False).last
             check(message.evaluate("el => getComputedStyle(el).color") == "rgb(191, 80, 96)",
                   "validation message is red in compatibility panel")
+            row_after_validation = page.locator(
+                f'#mainForm\\:coverageUsersTable tbody tr[data-rk="{sorted_logins[0]}"]')
+            page.evaluate("""() => {
+                window.__rowSelectionCompleted = false;
+                jQuery(document).one('pfAjaxComplete', () => { window.__rowSelectionCompleted = true; });
+            }""")
+            with page.expect_response(lambda response: response.request.method == "POST"
+                                      and response.request.headers.get("faces-request", "").lower() == "partial/ajax"
+                                      and parse_qs(response.request.post_data or "").get("jakarta.faces.source") == [table_id]):
+                row_after_validation.click()
+            page.wait_for_function("() => window.__rowSelectionCompleted === true")
+            check(row_after_validation.get_attribute("aria-selected") == "true",
+                  "PrimeFaces row selection works after required validation error")
             region = page.locator('[id="mainForm:coverageRegion_input"]')
             city = page.locator('[id="mainForm:coverageCity_input"]')
             select_partial(region, "south", "mainForm:coverageRegion")
