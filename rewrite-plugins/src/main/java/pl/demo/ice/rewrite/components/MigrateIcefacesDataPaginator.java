@@ -1,4 +1,4 @@
-package pl.demo.ice.rewrite;
+package pl.demo.ice.rewrite.components;
 
 import org.openrewrite.ExecutionContext;
 import org.openrewrite.Recipe;

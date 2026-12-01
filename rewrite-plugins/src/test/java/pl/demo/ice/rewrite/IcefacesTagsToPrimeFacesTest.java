@@ -1,6 +1,11 @@
 package pl.demo.ice.rewrite;
 
 import org.junit.jupiter.api.Test;
+import pl.demo.ice.rewrite.components.MigrateIcefacesDataPaginator;
+import pl.demo.ice.rewrite.components.MigrateIcefacesRowSelector;
+import pl.demo.ice.rewrite.components.MigrateIcefacesTableSorting;
+import pl.demo.ice.rewrite.components.MigrateMenuItemsModel;
+import pl.demo.ice.rewrite.components.MigrateTabChangeMethod;
 import org.openrewrite.Recipe;
 import org.openrewrite.test.RecipeSpec;
 import org.openrewrite.test.RewriteTest;
@@ -38,8 +43,8 @@ class IcefacesTagsToPrimeFacesTest implements RewriteTest {
                 .map(ChangeTagName.class::cast)
                 .toList();
 
-        assertEquals(57, mappings.size());
-        assertEquals(75, recipeSteps.size());
+        assertEquals(60, mappings.size());
+        assertEquals(86, recipeSteps.size());
         assertTrue(recipeSteps.stream().anyMatch(MigrateIcefacesTableSorting.class::isInstance));
         assertTrue(recipeSteps.stream().anyMatch(MigrateIcefacesDataPaginator.class::isInstance));
         assertTrue(recipeSteps.stream().anyMatch(MigrateIcefacesRowSelector.class::isInstance));
@@ -70,12 +75,15 @@ class IcefacesTagsToPrimeFacesTest implements RewriteTest {
                 .map(mapping -> mapping.getElementName().substring("//ice:".length()))
                 .collect(java.util.stream.Collectors.toSet());
         var manual = IcefacesTagsToPrimeFaces.getManualMigrations().keySet();
-        assertEquals(20, manual.size());
+        assertEquals(14, manual.size());
         assertTrue(java.util.Collections.disjoint(migrated, manual));
         var classified = new java.util.HashSet<>(migrated);
         classified.addAll(manual);
         classified.add("dataPaginator");
         classified.add("rowSelector");
+        classified.add("tabChangeListener");
+        classified.add("outputResource");
+        classified.add("menuItems");
         assertEquals(IcefacesTagsToPrimeFaces.getIcefacesTagNames(), classified);
     }
 
@@ -352,17 +360,382 @@ class IcefacesTagsToPrimeFacesTest implements RewriteTest {
     }
 
     @Test
-    void requiresProjectRecipeForTooltipStructure() {
+    void migratesSourceBackedMenuWithoutAnAdapter() {
+        rewriteRun(spec -> spec.typeValidationOptions(org.openrewrite.test.TypeValidation.none()), xml("""
+                <beans xmlns="http://www.springframework.org/schema/beans">
+                  <bean id="nav" class="demo.Navigation"/>
+                </beans>
+                """), xml(
+                """
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:menuBar><ice:menuItems value="#{nav.shortcuts}"/></ice:menuBar>
+                </root>
+                """,
+                """
+                <root xmlns:p="http://primefaces.org/ui">
+                  <p:menubar model="#{nav.shortcuts}"></p:menubar>
+                </root>
+                """), org.openrewrite.java.Assertions.java(
+                """
+                package demo;
+
+                import java.util.List;
+                import com.icesoft.faces.component.menubar.MenuItem;
+                import javax.faces.context.FacesContext;
+
+                class Navigation {
+                    public List<MenuItem> getShortcuts() {
+                        return List.of(make("first", "All", "#{nav.showAll}", true));
+                    }
+
+                    private MenuItem make(String key, String title, String task, boolean hidden) {
+                        MenuItem entry = new MenuItem();
+                        entry.setId(key);
+                        entry.setValue(title);
+                        entry.setAction(FacesContext.getCurrentInstance().getApplication().createMethodBinding(task, null));
+                        entry.setDisabled(hidden);
+                        return entry;
+                    }
+
+                    public String showAll() {
+                        return null;
+                    }
+                }
+                """,
+                """
+                package demo;
+
+                import java.util.List;
+                import javax.faces.context.FacesContext;
+
+                class Navigation {
+                    public org.primefaces.model.menu.MenuModel getShortcuts() {
+                        var menuModel = new org.primefaces.model.menu.DefaultMenuModel();
+                        menuModel.getElements().add(make("first", "All", "#{nav.showAll}", true));
+                        return menuModel;
+                    }
+
+                    private org.primefaces.model.menu.DefaultMenuItem make(String key, String title, String task, boolean hidden) {
+                        var entry = new org.primefaces.model.menu.DefaultMenuItem();
+                        entry.setId(key);
+                        entry.setValue(title);
+                        entry.setCommand(task);
+                        entry.setDisabled(hidden);
+                        entry.setAjax(true);
+                        entry.setProcess("@form");
+                        entry.setUpdate("@form");
+                        return entry;
+                    }
+
+                    public String showAll() {
+                        return null;
+                    }
+                }
+                """));
+    }
+
+    @Test
+    void reportsUnresolvedSourceBackedMenu() {
+        var ctx = new org.openrewrite.InMemoryExecutionContext();
+        var recipe = new MigrateMenuItemsModel(Set.of());
+        var index = recipe.getInitialValue(ctx);
+        var source = org.openrewrite.xml.XmlParser.builder().build().parse("""
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:menuBar><ice:menuItems value="#{external.items}"/></ice:menuBar>
+                </root>
+                """).findFirst().orElseThrow();
+        recipe.getScanner(index).visit(source, ctx);
+        var error = org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> recipe.getVisitor(index));
+        assertTrue(error.getMessage().contains("#{external.items}"));
+        assertTrue(error.getMessage().contains("menuItemsModels"));
+    }
+
+    @Test
+    void migratesDynamicMenuToConfiguredModel() {
+        var recipe = new IcefacesTagsToPrimeFaces(false);
+        recipe.menuItemsModels = java.util.Map.of("#{navigation.entries}", "#{navigation.model}");
+        rewriteRun(spec -> spec.recipe(recipe), xml(
+                """
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:menuBar id="top"><ice:menuItems value="#{navigation.entries}"/></ice:menuBar>
+                </root>
+                """,
+                """
+                <root xmlns:p="http://primefaces.org/ui">
+                  <p:menubar id="top" model="#{navigation.model}"></p:menubar>
+                </root>
+                """));
+    }
+
+    @Test
+    void rejectsMixedStaticAndDynamicMenu() {
+        var input = org.openrewrite.xml.XmlParser.builder().build().parse("""
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:menuBar><ice:menuItems value="#{navigation.entries}"/><ice:menuItem value="Static"/></ice:menuBar>
+                </root>
+                """).findFirst().orElseThrow();
+        var recipe = new IcefacesTagsToPrimeFaces(false).getRecipeList().stream()
+                .filter(step -> step.getDisplayName().equals("Migrate ICEfaces dynamic menubar models"))
+                .findFirst().orElseThrow();
+        var error = org.junit.jupiter.api.Assertions.assertThrows(org.openrewrite.internal.RecipeRunException.class,
+                () -> recipe.getVisitor().visit(input, new org.openrewrite.InMemoryExecutionContext()));
+        assertTrue(error.getCause().getMessage().contains("mixed static and dynamic items"));
+    }
+
+    @Test
+    void migratesConfiguredAttachmentWithoutEnablingAjax() {
+        var recipe = new IcefacesTagsToPrimeFaces(false);
+        recipe.outputResourceMetadata = java.util.Map.of("#{files.attachment}", List.of("sample.txt", "text/plain"));
+        rewriteRun(spec -> spec.recipe(recipe), xml(
+                """
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:outputResource fileName="sample.txt" label="Pobierz" attachment="true" resource="#{files.attachment}" mimeType="text/plain" id="download"/>
+                </root>
+                """,
+                """
+                <root xmlns:p="http://primefaces.org/ui">
+                  <p:commandLink ajax="false" value="Pobierz" id="download">
+                    <p:fileDownload value="#{files.attachment}"/>
+                  </p:commandLink>
+                </root>
+                """));
+    }
+
+    @Test
+    void reportsDownloadMetadataMismatch() {
+        var input = org.openrewrite.xml.XmlParser.builder().build().parse("""
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:outputResource resource="#{files.attachment}" attachment="true" fileName="sample.csv" mimeType="text/csv" label="Pobierz"/>
+                </root>
+                """).findFirst().orElseThrow();
+        var recipe = new IcefacesTagsToPrimeFaces(false);
+        recipe.outputResourceMetadata = java.util.Map.of("#{files.attachment}", List.of("sample.txt", "text/plain"));
+        var download = recipe.getRecipeList().stream()
+                .filter(step -> step.getDisplayName().equals("Migrate ICEfaces attachment download links"))
+                .findFirst().orElseThrow();
+        var error = org.junit.jupiter.api.Assertions.assertThrows(org.openrewrite.internal.RecipeRunException.class,
+                () -> download.getVisitor().visit(input, new org.openrewrite.InMemoryExecutionContext()));
+        assertTrue(error.getCause().getMessage().contains("declare its filename and MIME in outputResourceMetadata"));
+    }
+
+    @Test
+    void adaptsBoundJavaCallbackAndLeavesAnUnrelatedCallbackAlone() {
+        rewriteRun(spec -> spec.typeValidationOptions(org.openrewrite.test.TypeValidation.none()), xml("""
+                <beans xmlns="http://www.springframework.org/schema/beans">
+                  <bean id="settings" class="demo.Settings"/>
+                </beans>
+                """), xml(
+                """
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:panelTabSet tabChangeListener="#{settings.changed}"/>
+                </root>
+                """,
+                """
+                <root xmlns:p="http://primefaces.org/ui">
+                  <p:tabView>
+                    <p:ajax event="tabChange" update="@form" listener="#{settings.changed}"/>
+                  </p:tabView>
+                </root>
+                """),
+                org.openrewrite.java.Assertions.java(
+                """
+                package demo;
+
+                class Settings {
+                    int active;
+                    public void changed(com.icesoft.faces.component.paneltabset.TabChangeEvent event) {
+                        active = event.getNewTabIndex();
+                    }
+                }
+
+                class Other {
+                    int active;
+                    public void changed(com.icesoft.faces.component.paneltabset.TabChangeEvent event) {
+                        active = event.getNewTabIndex();
+                    }
+                }
+                """,
+                """
+                package demo;
+
+                class Settings {
+                    int active;
+                    public void changed(org.primefaces.event.TabChangeEvent<?> event) {
+                        active = event.getIndex();
+                    }
+                }
+
+                class Other {
+                    int active;
+                    public void changed(com.icesoft.faces.component.paneltabset.TabChangeEvent event) {
+                        active = event.getNewTabIndex();
+                    }
+                }
+                """));
+    }
+
+    @Test
+    void rejectsLegacyOldIndexAccessInBoundCallback() {
+        var ctx = new org.openrewrite.InMemoryExecutionContext();
+        var recipe = new MigrateTabChangeMethod();
+        var index = recipe.getInitialValue(ctx);
+        var scanner = recipe.getScanner(index);
+        var xmlParser = org.openrewrite.xml.XmlParser.builder().build();
+        xmlParser.parse("""
+                <faces-config>
+                  <managed-bean><managed-bean-name>view</managed-bean-name><managed-bean-class>View</managed-bean-class></managed-bean>
+                </faces-config>
+                """, """
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:panelTabSet tabChangeListener="#{view.changed}"/>
+                </root>
+                """).forEach(source -> scanner.visit(source, ctx));
+        org.openrewrite.java.JavaParser.fromJavaVersion().build().parse("""
+                class View {
+                    int oldTab;
+                    public void changed(com.icesoft.faces.component.paneltabset.TabChangeEvent event) {
+                        oldTab = event.getOldTabIndex();
+                    }
+                }
+                """).forEach(source -> scanner.visit(source, ctx));
+        var error = org.junit.jupiter.api.Assertions.assertThrows(org.openrewrite.internal.RecipeRunException.class,
+                () -> recipe.getVisitor(index));
+        assertTrue(error.getCause().getMessage().contains("only calls to the event's getNewTabIndex()"));
+    }
+
+    @Test
+    void connectsConfiguredTabListenerWithoutChangingExistingPrimeFacesAjax() {
+        var recipe = new IcefacesTagsToPrimeFaces(false);
+        recipe.tabChangeListenerAdapters = java.util.Map.of("example.Listener", "#{tabs.changed}");
+        rewriteRun(spec -> spec.recipe(recipe), xml(
+                """
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:panelTabSet><ice:tabChangeListener type="example.Listener"/><ice:panelTab label="A"/></ice:panelTabSet>
+                  <p:tabView xmlns:p="http://primefaces.org/ui"><p:ajax event="tabChange" listener="#{other.changed}"/></p:tabView>
+                </root>
+                """,
+                """
+                <root xmlns:p="http://primefaces.org/ui">
+                  <p:tabView><p:ajax event="tabChange" update="@form" listener="#{tabs.changed}"/><p:tab title="A"/></p:tabView>
+                  <p:tabView xmlns:p="http://primefaces.org/ui"><p:ajax event="tabChange" listener="#{other.changed}"/></p:tabView>
+                </root>
+                """));
+    }
+
+    @Test
+    void reportsMissingTabListenerAdapter() {
+        var input = org.openrewrite.xml.XmlParser.builder().build().parse(
+                """
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:panelTabSet><ice:tabChangeListener type="example.Listener"/></ice:panelTabSet>
+                </root>
+                """).findFirst().orElseThrow();
+        var recipe = new IcefacesTagsToPrimeFaces(false).getRecipeList().stream()
+                .filter(step -> step.getDisplayName().equals("Migrate ICEfaces tab change listeners"))
+                .findFirst().orElseThrow();
+        var error = org.junit.jupiter.api.Assertions.assertThrows(org.openrewrite.internal.RecipeRunException.class,
+                () -> recipe.getVisitor().visit(input, new org.openrewrite.InMemoryExecutionContext()));
+        assertTrue(error.getCause().getMessage().contains("configure tabChangeListenerAdapters for example.Listener"));
+    }
+
+    @Test
+    void migratesDefaultCollapsedAndExplicitExpandedPanels() {
+        rewriteRun(xml(
+                """
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component" xmlns:f="jakarta.faces.core">
+                  <ice:panelCollapsible id="simple"><f:facet name="header">Summary</f:facet><div>Details</div></ice:panelCollapsible>
+                  <ice:panelCollapsible expanded="true" toggleOnClick="false"><f:facet name="header">Other</f:facet></ice:panelCollapsible>
+                </root>
+                """,
+                """
+                <root xmlns:p="http://primefaces.org/ui" xmlns:f="jakarta.faces.core">
+                  <p:panel id="simple" toggleable="true" collapsed="true" toggleableHeader="true"><f:facet name="header">Summary</f:facet><div>Details</div></p:panel>
+                  <p:panel toggleable="true" collapsed="false" toggleableHeader="false"><f:facet name="header">Other</f:facet></p:panel>
+                </root>
+                """));
+    }
+
+    @Test
+    void rejectsCollapsiblePanelWithBoundState() {
+        var input = org.openrewrite.xml.XmlParser.builder().build().parse(
+                """
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component" xmlns:f="jakarta.faces.core">
+                  <ice:panelCollapsible expanded="#{preferences.open}"><f:facet name="header">Summary</f:facet></ice:panelCollapsible>
+                </root>
+                """).findFirst().orElseThrow();
+        var recipe = new IcefacesTagsToPrimeFaces(false).getRecipeList().stream()
+                .filter(step -> step.getDisplayName().equals("Prepare ICEfaces collapsible panels"))
+                .findFirst().orElseThrow();
+        var error = org.junit.jupiter.api.Assertions.assertThrows(org.openrewrite.internal.RecipeRunException.class,
+                () -> recipe.getVisitor().visit(input, new org.openrewrite.InMemoryExecutionContext()));
+        assertTrue(error.getCause().getMessage().contains("expected a static boolean for expanded"));
+    }
+
+    @Test
+    void migratesPanelSeriesInAFragmentWithoutFaceletsPrefix() {
+        rewriteRun(xml(
+                """
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:panelSeries id="entries" value="#{listBean.entries}" var="entry">
+                    <ice:inputText value="#{entry.name}"/>
+                  </ice:panelSeries>
+                  <panelSeries value="unrelated"/>
+                </root>
+                """,
+                """
+                <root xmlns:p="http://primefaces.org/ui">
+                  <ui:repeat id="entries" value="#{listBean.entries}" var="entry" xmlns:ui="jakarta.faces.facelets">
+                    <p:inputText value="#{entry.name}"/>
+                  </ui:repeat>
+                  <panelSeries value="unrelated"/>
+                </root>
+                """));
+    }
+
+    @Test
+    void rejectsPanelSeriesWithUnsupportedPaging() {
+        var input = org.openrewrite.xml.XmlParser.builder().build().parse(
+                """
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:panelSeries value="#{items}" var="item" rows="2"/>
+                </root>
+                """).findFirst().orElseThrow();
+        var recipe = new IcefacesTagsToPrimeFaces(false).getRecipeList().stream()
+                .filter(step -> step.getDisplayName().equals("Prepare ICEfaces panelSeries for Facelets"))
+                .findFirst().orElseThrow();
+        var error = org.junit.jupiter.api.Assertions.assertThrows(org.openrewrite.internal.RecipeRunException.class,
+                () -> recipe.getVisitor().visit(input, new org.openrewrite.InMemoryExecutionContext()));
+        assertTrue(error.getCause().getMessage().contains("unsupported attribute rows"));
+    }
+
+    @Test
+    void migratesTooltipWithGeneratedTargetAndPreservesFacetContent() {
+        rewriteRun(xml(
+                """
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component" xmlns:f="jakarta.faces.core" xmlns:h="jakarta.faces.html">
+                  <ice:panelGroup panelTooltip="details"/>
+                  <ice:panelTooltip id="details"><f:facet name="body"><ice:outputText value="#{item.label}"/></f:facet></ice:panelTooltip>
+                </root>
+                """,
+                """
+                <root xmlns:p="http://primefaces.org/ui" xmlns:f="jakarta.faces.core" xmlns:h="jakarta.faces.html">
+                  <h:panelGroup id="detailsTarget"/>
+                  <p:tooltip id="details" for="detailsTarget"><div><h:outputText value="#{item.label}"/></div></p:tooltip>
+                </root>
+                """));
+    }
+
+    @Test
+    void rejectsUnlinkedTooltip() {
         var input = org.openrewrite.xml.XmlParser.builder().build().parse(
                 "<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\"><ice:panelTooltip id=\"tip\"/></root>")
                 .findFirst().orElseThrow();
-        var failRecipe = new IcefacesTagsToPrimeFaces(false).getRecipeList().stream()
-                .filter(recipe -> recipe.getDisplayName().startsWith("Require mappings"))
-                .findFirst().orElseThrow();
+        var recipe = new IcefacesTagsToPrimeFaces(false).getRecipeList().stream()
+                .filter(step -> step.getDisplayName().equals("Migrate ICEfaces overlay links"))
+                .skip(1).findFirst().orElseThrow();
         var error = org.junit.jupiter.api.Assertions.assertThrows(org.openrewrite.internal.RecipeRunException.class,
-                () -> failRecipe.getVisitor().visit(input, new org.openrewrite.InMemoryExecutionContext()));
-        assertTrue(error.getCause().getMessage().contains("panelTooltip"));
-        assertTrue(error.getCause().getMessage().contains("facetów header/body"));
+                () -> recipe.getVisitor().visit(input, new org.openrewrite.InMemoryExecutionContext()));
+        assertTrue(error.getCause().getMessage().contains("missing target"));
     }
 
     @Test

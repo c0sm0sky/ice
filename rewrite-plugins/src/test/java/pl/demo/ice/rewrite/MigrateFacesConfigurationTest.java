@@ -1,6 +1,7 @@
 package pl.demo.ice.rewrite;
 
 import org.junit.jupiter.api.Test;
+import pl.demo.ice.rewrite.components.PartialSubmitSupport;
 import org.openrewrite.test.RewriteTest;
 
 import static org.openrewrite.xml.Assertions.xml;
@@ -10,7 +11,7 @@ class MigrateFacesConfigurationTest implements RewriteTest {
         @Override public String getDisplayName() { return "Register partial submit listener"; }
         @Override public String getDescription() { return "Registers the ICEfaces partial submit listener."; }
         @Override public org.openrewrite.TreeVisitor<?, org.openrewrite.ExecutionContext> getVisitor() {
- return new IcefacesTagsToPrimeFaces.PartialSubmitSupport(true, "pl.demo.ice.rewrite",
+ return new PartialSubmitSupport(true, "pl.demo.ice.rewrite",
  "src/main/java/pl/demo/ice/rewrite/PartialSubmitPhaseListener.java",
  "src/main/webapp/resources/js/primefaces-partial-submit.js", "6.0.0").getVisitor();
         }

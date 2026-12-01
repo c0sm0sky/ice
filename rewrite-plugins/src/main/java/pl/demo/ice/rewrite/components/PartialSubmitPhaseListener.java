@@ -1,4 +1,4 @@
-package pl.demo.ice.rewrite;
+package pl.demo.ice.rewrite.components;
 
 import jakarta.el.ValueExpression;
 import jakarta.faces.component.UICommand;

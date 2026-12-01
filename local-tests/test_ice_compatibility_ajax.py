@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 from compatibility_contract import ACTION_SELECTORS
 
 try:
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import expect, sync_playwright
 except ImportError:
     print("Install Playwright and Chromium: python -m pip install playwright && python -m playwright install chromium", file=sys.stderr)
     raise SystemExit(2)
@@ -186,6 +186,34 @@ def main():
             page.wait_for_timeout(250)
             check("Error processing request" not in page.locator("body").inner_text(),
                   "authenticated coverage link renders")
+            series_rows = page.locator(".compatibility-series-row")
+            check(series_rows.count() == 2, "panelSeries renders both rows")
+            for index, value in enumerate(("tekst pierwszy", "tekst drugi")):
+                series_rows.nth(index).locator('input[type="text"]').fill(value)
+            ajax("panelSeries saves the second row over AJAX",
+                 series_rows.nth(1).locator('[id$="seriesSave"]'), "Zapisano: tekst drugi")
+            saved = series_rows.locator(".compatibility-series-saved")
+            check([value.strip() for value in saved.all_inner_texts()] == ["Zapisano:", "Zapisano: tekst drugi"],
+                  "panelSeries action updates only its own row")
+            ajax("panelSeries saves the first row over AJAX",
+                 series_rows.nth(0).locator('[id$="seriesSave"]'), "Zapisano: tekst pierwszy")
+            check([value.strip() for value in saved.all_inner_texts()] == [
+                "Zapisano: tekst pierwszy", "Zapisano: tekst drugi"], "panelSeries preserves each saved row")
+            dynamic_menu = page.locator('[id="mainForm:coverageDynamicMenu"]')
+            dynamic_feedback = page.locator('[id="mainForm:coverageMenuChoice"]')
+            expect(dynamic_feedback).to_have_text("Brak wyboru")
+            for label, feedback_text in (("Podsumowanie", "Wybrano podsumowanie"),
+                                         ("Szczegóły", "Wybrano szczegóły")):
+                with page.expect_response(lambda response: response.request.method == "POST"
+                                          and "/block/send-receive-updates" in response.url) as menu_response:
+                    dynamic_menu.get_by_text(label, exact=True).click()
+                check(menu_response.value.status == 200, "dynamic menu action uses AJAX")
+                expect(dynamic_feedback).to_have_text(feedback_text)
+            dynamic_menu.get_by_text("Niedostępna opcja", exact=True).click(force=True)
+            page.wait_for_timeout(200)
+            expect(dynamic_feedback).to_have_text("Wybrano szczegóły")
+            current = urlsplit(page.url)
+            check(not current.query and not current.fragment, "dynamic menu keeps a clean URL")
             check_link_style(ACTION_SELECTORS["coverage_back"], "back link")
             for label, selector in (
                 ("text input", '[id="mainForm:loginField"]'),
@@ -413,9 +441,17 @@ def main():
             page.wait_for_timeout(150)
             check(page.locator('[id="mainForm:dateField"]').input_value() != original_date,
                   "calendar selects a date")
-            page.locator("a.icePnlTbLblLnk").nth(1).click()
-            page.wait_for_timeout(150)
-            check("Druga zakładka ICEfaces" in page.locator("body").inner_text(), "tabs switch panels")
+            tabs = page.locator("a.icePnlTbLblLnk")
+            tab_feedback = page.locator('[id$="coverageTabFeedback"]')
+            expect(tab_feedback).to_have_text("Zmiana zakładki: 1, zdarzenia: 0")
+            tabs.nth(1).click()
+            expect(page.get_by_text("Druga zakładka ICEfaces", exact=True)).to_be_visible()
+            expect(tab_feedback).to_have_text("Zmiana zakładki: 2, zdarzenia: 1")
+            tabs.nth(0).click()
+            expect(page.get_by_text("Zakładka ICEfaces", exact=True)).to_be_visible()
+            expect(tab_feedback).to_have_text("Zmiana zakładki: 1, zdarzenia: 2")
+            current = urlsplit(page.url)
+            check(not current.query and not current.fragment, "tab change keeps a clean URL")
 
             page.locator(ACTION_SELECTORS["coverage_confirm"]).click()
             confirmation = page.locator(".icePnlCnf")
@@ -431,6 +467,17 @@ def main():
 
             ajax("open popup AJAX", page.locator(ACTION_SELECTORS["coverage_popup_open"]), "Przykładowe okno ICEfaces")
             ajax("close popup AJAX", page.locator(ACTION_SELECTORS["coverage_popup_close"]))
+            collapsible_header = page.get_by_text("Panel rozwijany", exact=True)
+            collapsible_content = page.get_by_text("Treść panelu rozwijanego", exact=True)
+            expect(collapsible_header).to_be_visible()
+            expect(collapsible_content).to_be_hidden()
+            collapsible_header.click()
+            expect(collapsible_content).to_be_visible()
+            collapsible_header.click()
+            expect(collapsible_content).to_be_hidden()
+            current = urlsplit(page.url)
+            check(not current.query and not current.fragment, "panelCollapsible keeps a clean URL")
+
             tooltip_target = page.locator(".compatibility-tooltip-target")
             tooltip_target.hover()
             page.wait_for_timeout(650)

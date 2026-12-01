@@ -42,6 +42,75 @@ public class ComponentsBean {
     private String coverageSortColumn = "login";
     private boolean coverageSortAscending = true;
     private boolean coveragePopupVisible;
+    private final List<CoverageSeriesRow> coverageSeriesRows = Arrays.asList(
+            new CoverageSeriesRow("Pierwszy"), new CoverageSeriesRow("Drugi"));
+
+    public List<CoverageSeriesRow> getCoverageSeriesRows() { return coverageSeriesRows; }
+
+    public static final class CoverageSeriesRow {
+        private final String label;
+        private String draft = "";
+        private String saved = "";
+
+        public CoverageSeriesRow(String label) { this.label = label; }
+        public String getLabel() { return label; }
+        public String getDraft() { return draft; }
+        public void setDraft(String draft) { this.draft = draft; }
+        public String getSaved() { return saved; }
+        public String save() {
+            saved = draft;
+            return null;
+        }
+    }
+
+    private int coverageTabChanges;
+    private int coverageTabIndex;
+
+    public String getCoverageTabFeedback() {
+        return "Zmiana zakładki: " + (coverageTabIndex + 1) + ", zdarzenia: " + coverageTabChanges;
+    }
+
+    public void onCoverageTabChange(com.icesoft.faces.component.paneltabset.TabChangeEvent event) {
+        coverageTabIndex = event.getNewTabIndex();
+        coverageTabChanges++;
+    }
+
+    private String coverageMenuChoice = "Brak wyboru";
+
+    public String getCoverageMenuChoice() { return coverageMenuChoice; }
+
+    public String selectCoverageMenuSummary() {
+        coverageMenuChoice = "Wybrano podsumowanie";
+        return null;
+    }
+
+    public String selectCoverageMenuDetails() {
+        coverageMenuChoice = "Wybrano szczegóły";
+        return null;
+    }
+
+    public String selectCoverageMenuDisabled() {
+        coverageMenuChoice = "Wybrano pozycję niedostępną";
+        return null;
+    }
+
+    public List<com.icesoft.faces.component.menubar.MenuItem> getCoverageDynamicMenu() {
+        return Arrays.asList(
+                coverageMenuItem("summary", "Podsumowanie", "#{componentsBean.selectCoverageMenuSummary}", false),
+                coverageMenuItem("details", "Szczegóły", "#{componentsBean.selectCoverageMenuDetails}", false),
+                coverageMenuItem("disabled", "Niedostępna opcja", "#{componentsBean.selectCoverageMenuDisabled}", true));
+    }
+
+    private com.icesoft.faces.component.menubar.MenuItem coverageMenuItem(
+            String id, String label, String action, boolean disabled) {
+        com.icesoft.faces.component.menubar.MenuItem item = new com.icesoft.faces.component.menubar.MenuItem();
+        item.setId(id);
+        item.setValue(label);
+        item.setAction(FacesContext.getCurrentInstance().getApplication().createMethodBinding(action, null));
+        item.setDisabled(disabled);
+        return item;
+    }
+
     public String validateCoverageRequired() {
         FacesContext.getCurrentInstance().addMessage(null,
                 new FacesMessage("Pole zostało poprawnie sprawdzone."));

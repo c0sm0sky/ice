@@ -136,7 +136,7 @@
       <resource><directory>src/main/resources</directory></resource>
       <resource>
         <directory>src/main/java</directory>
-        <includes><include>pl/demo/ice/rewrite/PartialSubmitPhaseListener.java</include></includes>
+        <includes><include>pl/demo/ice/rewrite/components/PartialSubmitPhaseListener.java</include></includes>
       </resource>
     </resources>
     <plugins>

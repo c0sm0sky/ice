@@ -1,6 +1,7 @@
 package pl.demo.ice.rewrite;
 
 import org.junit.jupiter.api.Test;
+import pl.demo.ice.rewrite.components.PartialSubmitPhaseListener;
 import org.openrewrite.config.CompositeRecipe;
 import org.openrewrite.java.ChangePackage;
 import org.openrewrite.xml.AddTagAttribute;
@@ -94,7 +95,7 @@ class MigrateJakartaToConfiguredServletVersionTest implements org.openrewrite.te
         MigrateJakartaToConfiguredServletVersion jakarta = new MigrateJakartaToConfiguredServletVersion();
         jakarta.servletVersion = "6.1.0";
         String listener;
-        try (InputStream resource = getClass().getResourceAsStream("/pl/demo/ice/rewrite/PartialSubmitPhaseListener.java")) {
+        try (InputStream resource = PartialSubmitPhaseListener.class.getResourceAsStream("PartialSubmitPhaseListener.java")) {
             if (resource == null) throw new IllegalStateException("Missing partial-submit listener resource");
             String source = new String(resource.readAllBytes(), StandardCharsets.UTF_8);
             int packageStart = source.indexOf("package ");

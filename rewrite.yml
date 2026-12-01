@@ -18,7 +18,7 @@ recipeList:
   - pl.demo.ice.migrate.RemoveLegacyReportActionProxy
   - pl.demo.ice.migrate.FixPrimeFacesCompatibilityXhtml
   - pl.demo.ice.migrate.AddPrimeFacesAutocompleteMethod
-  - pl.demo.ice.migrate.ReportDownloadToPrimeFaces
+  - pl.demo.ice.migrate.ReportDownloadBean
   - pl.demo.ice.migrate.RemoveIcefacesRimeStylesheet
   # Aktualizuje beany DBCP, Hibernate, Spring i Web Flow w applicationContext.xml.
   - pl.demo.ice.migrate.ApplicationContextChanges
@@ -247,9 +247,8 @@ recipeList:
       partialSubmitListenerPath: src/main/java/pl/demo/ice/rewrite/PartialSubmitPhaseListener.java
       partialSubmitScriptPath: src/main/webapp/resources/js/primefaces-partial-submit.js
       partialSubmitElVersion: '${migration.jakarta-el.version}'
-      tagsMigratedLater:
-        - outputResource
-        - panelTooltip
+      outputResourceMetadata:
+        "#{reportBean.reportResource}": ["raport-uzytkownikow.csv", "text/csv"]
   # The fixture editor has no sanitizer dependency and does not persist submitted markup.
   - org.openrewrite.xml.AddTagAttribute:
       elementName: //p:textEditor
@@ -542,16 +541,6 @@ preconditions:
       filePattern: src/main/webapp/extras/coverage.xhtml
 recipeList:
   - org.openrewrite.text.FindAndReplace:
-      find: '<h:panelGroup(?=[^>]*\bstyleClass="compatibility-tooltip-target")(?=[^>]*\bpanelTooltip="coverageTooltip")[^>]*>'
-      regex: true
-      replace: '<h:panelGroup id="coverageTooltipTarget" styleClass="compatibility-tooltip-target">'
-  - org.openrewrite.text.FindAndReplace:
-      find: '(?s)<ice:panelTooltip\b(?=[^>]*\bid="coverageTooltip")(?=[^>]*\bstyleClass="compatibility-tooltip")[^>]*>.*?</ice:panelTooltip>'
-      regex: true
-      replace: |-
-        <p:tooltip id="coverageTooltip" styleClass="compatibility-tooltip" for="coverageTooltipTarget"><div><h:outputText value="Podpowiedź"/></div><div><h:outputText value="Informacje o użytkowniku"/></div>
-        </p:tooltip>
-  - org.openrewrite.text.FindAndReplace:
       find: '(?s)<p:autoComplete id="suggestionField"[^>]*>.*?</p:autoComplete>'
       regex: true
       replace: |-
@@ -582,29 +571,6 @@ recipeList:
             }
 
         $2
----
-type: specs.openrewrite.org/v1beta/recipe
-name: pl.demo.ice.migrate.ReportDownloadToPrimeFaces
-displayName: Migrate the report CSV download to PrimeFaces
-recipeList:
-  - pl.demo.ice.migrate.ReportDownloadXhtml
-  - pl.demo.ice.migrate.ReportDownloadBean
----
-type: specs.openrewrite.org/v1beta/recipe
-name: pl.demo.ice.migrate.ReportDownloadXhtml
-displayName: Migrate the report download XHTML
-preconditions:
-  - org.openrewrite.FindSourceFiles:
-      filePattern: src/main/webapp/extras/report-detail.xhtml
-recipeList:
-  - org.openrewrite.text.FindAndReplace:
-      find: '(?s)<ice:outputResource id="downloadReport" resource="#\{(?:sessionScope\.)?reportBean\.reportResource\}"\s+attachment="true" fileName="raport-uzytkownikow\.csv" mimeType="text/csv"\s+label="Pobierz raport CSV" styleClass="flow-action flow-action-primary"\s*/>'
-      regex: true
-      replace: |-
-        <p:commandLink id="downloadReport" value="Pobierz raport CSV" ajax="false"
-                       styleClass="flow-action flow-action-primary">
-          <p:fileDownload value="#{reportBean.reportResource}" />
-        </p:commandLink>
 ---
 type: specs.openrewrite.org/v1beta/recipe
 name: pl.demo.ice.migrate.ReportDownloadBean

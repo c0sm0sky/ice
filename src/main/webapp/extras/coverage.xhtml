@@ -114,6 +114,10 @@
                 <ice:menuItem id="coverageMenuReturn" value="Użytkownicy" action="#{userBean.returnUsers}" immediate="true"/>
                 <ice:menuItemSeparator/>
               </ice:menuBar>
+              <ice:menuBar id="coverageDynamicMenu" styleClass="compatibility-dynamic-menu">
+                <ice:menuItems value="#{componentsBean.coverageDynamicMenu}"/>
+              </ice:menuBar>
+              <ice:outputText id="coverageMenuChoice" value="#{componentsBean.coverageMenuChoice}"/>
               <ice:panelGroup styleClass="compatibility-context-target" menuPopup="coverageContextMenu">
                 <ice:outputText value="Kliknij prawym przyciskiem, aby otworzyć menu ICEfaces"/>
               </ice:panelGroup>
@@ -122,7 +126,7 @@
                 <ice:menuItem id="coverageContextClose" value="Zamknij menu"/>
               </ice:menuPopup>
               <div class="compatibility-panels">
-                <ice:panelTabSet>
+                <ice:panelTabSet tabChangeListener="#{componentsBean.onCoverageTabChange}">
                   <ice:panelTab label="Użytkownicy">
                     <ice:outputText value="Zakładka ICEfaces"/>
                   </ice:panelTab>
@@ -130,6 +134,7 @@
                     <ice:outputText value="Druga zakładka ICEfaces"/>
                   </ice:panelTab>
                 </ice:panelTabSet>
+                <ice:outputText id="coverageTabFeedback" value="#{componentsBean.coverageTabFeedback}"/>
                 <ice:panelGroup styleClass="compatibility-panel">
                   <div><ice:outputText value="#{userBean.loggedInName}"/></div>
                   <div><ice:outputFormat value="Zalogowano jako: {0}">
@@ -140,6 +145,17 @@
               </div>
             </section>
 
+            <section class="compatibility-card">
+              <h2>Powtarzane pola</h2>
+              <ice:panelSeries id="coverageSeries" value="#{componentsBean.coverageSeriesRows}" var="entry">
+                <ice:panelGroup styleClass="compatibility-series-row">
+                  <ice:outputLabel for="seriesDraft" value="#{entry.label}"/>
+                  <ice:inputText id="seriesDraft" value="#{entry.draft}" styleClass="compatibility-control"/>
+                  <ice:commandButton id="seriesSave" value="Zapisz wiersz" action="#{entry.save}"/>
+                  <ice:outputText id="seriesSaved" styleClass="compatibility-series-saved" value="Zapisano: #{entry.saved}"/>
+                </ice:panelGroup>
+              </ice:panelSeries>
+            </section>
             <section class="compatibility-card compatibility-card-wide">
               <h2>Tabela i panele</h2>
               <ice:panelGroup styleClass="compatibility-table-wrap">
@@ -227,6 +243,10 @@
                   <f:facet name="body"><ice:outputText value="Informacje o użytkowniku"/></f:facet>
                 </ice:panelTooltip>
               </div>
+              <ice:panelCollapsible id="coverageCollapsible" expanded="false" toggleOnClick="true">
+                <f:facet name="header"><ice:outputText value="Panel rozwijany"/></f:facet>
+                <ice:outputText value="Treść panelu rozwijanego"/>
+              </ice:panelCollapsible>
               <ice:panelDivider dividerPosition="50" orientation="vertical" styleClass="compatibility-divider">
                 <f:facet name="first">
                   <ice:panelGroup styleClass="compatibility-divider-pane">
