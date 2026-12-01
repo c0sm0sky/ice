@@ -247,6 +247,7 @@ recipeList:
       partialSubmitListenerPath: src/main/java/pl/demo/ice/rewrite/PartialSubmitPhaseListener.java
       partialSubmitScriptPath: src/main/webapp/resources/js/primefaces-partial-submit.js
       partialSubmitElVersion: '${migration.jakarta-el.version}'
+      migrateAjaxConnectionStatus: true
       outputResourceMetadata:
         "#{reportBean.reportResource}": ["raport-uzytkownikow.csv", "text/csv"]
   # The fixture editor has no sanitizer dependency and does not persist submitted markup.

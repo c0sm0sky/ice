@@ -44,7 +44,7 @@ class IcefacesTagsToPrimeFacesTest implements RewriteTest {
                 .toList();
 
         assertEquals(60, mappings.size());
-        assertEquals(86, recipeSteps.size());
+        assertEquals(89, recipeSteps.size());
         assertTrue(recipeSteps.stream().anyMatch(MigrateIcefacesTableSorting.class::isInstance));
         assertTrue(recipeSteps.stream().anyMatch(MigrateIcefacesDataPaginator.class::isInstance));
         assertTrue(recipeSteps.stream().anyMatch(MigrateIcefacesRowSelector.class::isInstance));
@@ -75,7 +75,7 @@ class IcefacesTagsToPrimeFacesTest implements RewriteTest {
                 .map(mapping -> mapping.getElementName().substring("//ice:".length()))
                 .collect(java.util.stream.Collectors.toSet());
         var manual = IcefacesTagsToPrimeFaces.getManualMigrations().keySet();
-        assertEquals(14, manual.size());
+        assertEquals(10, manual.size());
         assertTrue(java.util.Collections.disjoint(migrated, manual));
         var classified = new java.util.HashSet<>(migrated);
         classified.addAll(manual);
@@ -84,6 +84,10 @@ class IcefacesTagsToPrimeFacesTest implements RewriteTest {
         classified.add("tabChangeListener");
         classified.add("outputResource");
         classified.add("menuItems");
+        classified.add("panelBorder");
+        classified.add("panelLayout");
+        classified.add("panelPositioned");
+        classified.add("panelStack");
         assertEquals(IcefacesTagsToPrimeFaces.getIcefacesTagNames(), classified);
     }
 
@@ -357,6 +361,164 @@ class IcefacesTagsToPrimeFacesTest implements RewriteTest {
         rewriteRun(xml(
                 "<root xmlns:ice=\"http://www.icesoft.com/icefaces/component\" xmlns:h=\"jakarta.faces.html\"><ice:panelGroup menuPopup=\"menuA\"/><ice:menuPopup id=\"menuA\"/></root>",
                 "<root xmlns:p=\"http://primefaces.org/ui\" xmlns:h=\"jakarta.faces.html\"><h:panelGroup id=\"menuATarget\"/><p:contextMenu id=\"menuA\" for=\"menuATarget\"/></root>"));
+    }
+
+    @Test
+    void migratesOptedInConnectionStatusWithCustomLabels() {
+        var recipe = new IcefacesTagsToPrimeFaces(false);
+        recipe.migrateAjaxConnectionStatus = true;
+        rewriteRun(spec -> spec.recipe(recipe), xml(
+                """
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:outputConnectionStatus id="status" inactiveLabel="Ready &amp; idle" activeLabel="#{view.pending}"
+                                              disconnectedLabel="Unavailable" showPopupOnDisconnect="false"/>
+                </root>
+                """,
+                """
+                <root xmlns:p="http://primefaces.org/ui">
+                  <p:ajaxStatus id="status" delay="0" oncomplete="if (xhr &amp;&amp; ((xhr.status >= 200 &amp;&amp; xhr.status &lt; 300) || xhr.status === 304)) { queueMicrotask(function () { var status = document.getElementById('#{component.clientId}'); if (status &amp;&amp; Array.from(status.children).every(function (facet) { return facet.style.display === 'none'; })) { var ready = document.getElementById(status.id + '_default'); if (ready) ready.style.display = ''; } }); }" xmlns:f="jakarta.faces.core" xmlns:h="jakarta.faces.html">
+                    <f:facet name="default">
+                      <h:outputText value="Ready &amp; idle"/>
+                    </f:facet>
+                    <f:facet name="start">
+                      <h:outputText value="#{view.pending}"/>
+                    </f:facet>
+                    <f:facet name="success">
+                      <h:outputText value="Ready &amp; idle"/>
+                    </f:facet>
+                    <f:facet name="error">
+                      <h:outputText value="Unavailable"/>
+                    </f:facet>
+                  </p:ajaxStatus>
+                </root>
+                """));
+    }
+
+    @Test
+    void rejectsLegacyHeartbeatSpecificStatus() {
+        var input = org.openrewrite.xml.XmlParser.builder().build().parse("""
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:outputConnectionStatus cautionLabel="Slow heartbeat"/>
+                </root>
+                """).findFirst().orElseThrow();
+        var recipe = new pl.demo.ice.rewrite.components.MigrateAjaxConnectionStatus();
+        var error = org.junit.jupiter.api.Assertions.assertThrows(org.openrewrite.internal.RecipeRunException.class,
+                () -> recipe.getVisitor().visit(input, new org.openrewrite.InMemoryExecutionContext()));
+        assertTrue(error.getCause().getMessage().contains("unsupported attribute cautionLabel"));
+    }
+
+    @Test
+    void migratesPanelStackAndKeepsChildRenderedCondition() {
+        rewriteRun(xml(
+                """
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:panelStack id="stack" selectedPanel="#{view.active}">
+                    <ice:panelGroup id="first"/>
+                    <ice:panelGroup id="second" rendered='#{view.allowed}'/>
+                  </ice:panelStack>
+                  <panelStack/>
+                </root>
+                """,
+                """
+                <root xmlns:p="http://primefaces.org/ui">
+                  <h:panelGroup id="stack" xmlns:h="jakarta.faces.html" layout="block">
+                    <h:panelGroup id="first" rendered="#{(view.active) eq 'first'}"/>
+                    <h:panelGroup id="second" rendered='#{(view.active) eq &apos;second&apos; and (view.allowed)}'/>
+                  </h:panelGroup>
+                  <panelStack/>
+                </root>
+                """));
+    }
+
+    @Test
+    void rejectsPanelStackWithMissingSelectedChild() {
+        var input = org.openrewrite.xml.XmlParser.builder().build().parse("""
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:panelStack selectedPanel="absent"><ice:panelGroup id="present"/></ice:panelStack>
+                </root>
+                """).findFirst().orElseThrow();
+        var recipe = new pl.demo.ice.rewrite.components.MigratePanelStack();
+        var error = org.junit.jupiter.api.Assertions.assertThrows(org.openrewrite.internal.RecipeRunException.class,
+                () -> recipe.getVisitor().visit(input, new org.openrewrite.InMemoryExecutionContext()));
+        assertTrue(error.getCause().getMessage().contains("no child matches selectedPanel"));
+    }
+
+    @Test
+    void migratesLayoutAndReadOnlyPositionedList() {
+        rewriteRun(xml(
+                """
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component" xmlns:h="jakarta.faces.html">
+                  <ice:panelLayout layout="flow" id="box">
+                    <ice:panelLayout style="left:3px;top:7px;"/>
+                    <ice:panelPositioned id="entries" var="row" value="#{view.rows}" disabled="true">
+                      <ice:outputText value="#{row.title}"/>
+                    </ice:panelPositioned>
+                  </ice:panelLayout>
+                  <panelLayout/>
+                </root>
+                """,
+                """
+                <root xmlns:p="http://primefaces.org/ui" xmlns:h="jakarta.faces.html">
+                  <h:panelGroup id="box" layout="block" style="position:relative;">
+                    <h:panelGroup style="position:absolute;left:3px;top:7px;" layout="block"/>
+                    <h:panelGroup id="entries" layout="block">
+                      <ui:repeat xmlns:ui="jakarta.faces.facelets" var="row" value="#{view.rows}">
+                        <h:outputText value="#{row.title}"/>
+                      </ui:repeat>
+                    </h:panelGroup>
+                  </h:panelGroup>
+                  <panelLayout/>
+                </root>
+                """));
+    }
+
+    @Test
+    void rejectsEnabledPositionedList() {
+        var input = org.openrewrite.xml.XmlParser.builder().build().parse("""
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:panelPositioned var="row" value="#{view.rows}"/>
+                </root>
+                """).findFirst().orElseThrow();
+        var recipe = new pl.demo.ice.rewrite.components.MigratePanelLayouts(true, true);
+        var error = org.junit.jupiter.api.Assertions.assertThrows(org.openrewrite.internal.RecipeRunException.class,
+                () -> recipe.getVisitor().visit(input, new org.openrewrite.InMemoryExecutionContext()));
+        assertTrue(error.getCause().getMessage().contains("active or conditional drag and drop"));
+    }
+
+    @Test
+    void migratesSparseBorderPanelAndPreservesOrdinaryPanels() {
+        rewriteRun(xml(
+                """
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component" xmlns:core="jakarta.faces.core">
+                  <ice:panelBorder id="layout" layout="default" rendered="#{bean.visible}">
+                    <core:facet name="center"><ice:outputText value="Middle"/></core:facet>
+                    <core:facet name="north"><ice:outputText value="Top"/></core:facet>
+                  </ice:panelBorder>
+                  <panelBorder/>
+                </root>
+                """,
+                """
+                <root xmlns:p="http://primefaces.org/ui" xmlns:core="jakarta.faces.core">
+                  <h:panelGroup id="layout" rendered="#{bean.visible}" xmlns:h="jakarta.faces.html" layout="block" style="display:grid;grid-template-columns:auto minmax(0,1fr) auto">
+                    <h:panelGroup layout="block" style="grid-area:1 / 1 / 2 / 4"><h:outputText value="Top"/></h:panelGroup>
+                    <h:panelGroup layout="block" style="grid-area:2 / 2"><h:outputText value="Middle"/></h:panelGroup>
+                  </h:panelGroup>
+                  <panelBorder/>
+                </root>
+                """));
+    }
+
+    @Test
+    void rejectsNonstandardBorderLayout() {
+        var input = org.openrewrite.xml.XmlParser.builder().build().parse("""
+                <root xmlns:ice="http://www.icesoft.com/icefaces/component">
+                  <ice:panelBorder layout="horizontal reverse"/>
+                </root>
+                """).findFirst().orElseThrow();
+        var recipe = new pl.demo.ice.rewrite.components.MigratePanelBorder();
+        var error = org.junit.jupiter.api.Assertions.assertThrows(org.openrewrite.internal.RecipeRunException.class,
+                () -> recipe.getVisitor().visit(input, new org.openrewrite.InMemoryExecutionContext()));
+        assertTrue(error.getCause().getMessage().contains("unsupported layout horizontal reverse"));
     }
 
     @Test

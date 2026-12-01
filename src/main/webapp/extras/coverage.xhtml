@@ -17,6 +17,13 @@
                            immediate="true" styleClass="compatibility-back"/>
         </header>
 
+          <div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
+            <ice:outputConnectionStatus id="coverageConnectionStatus"
+                                        inactiveLabel="Gotowy" activeLabel="Oczekiwanie na odpowiedź"
+                                        disconnectedLabel="Błąd połączenia"
+                                        style="min-width:12rem; padding:6px; border:1px solid #94a3b8; border-radius:4px; background:#f8fafc; color:#172033;"/>
+            <ice:commandLink id="coverageConnectionAction" value="Sprawdź połączenie"/>
+          </div>
           <ice:messages styleClass="compatibility-messages" showDetail="true"/>
           <div class="compatibility-grid">
             <section class="compatibility-card">
@@ -156,6 +163,49 @@
                 </ice:panelGroup>
               </ice:panelSeries>
             </section>
+            <section class="compatibility-card">
+              <h2>Pozycjonowanie paneli</h2>
+              <ice:panelLayout id="coverageLayoutFlow" layout="flow"
+                               style="height:150px; margin-bottom:8px; border:1px solid #94a3b8; border-radius:4px; background:#f8fafc;">
+                <ice:panelLayout id="coverageLayoutFirst" layout="absolute"
+                                 style="top:8px; left:8px; padding:8px; border:1px solid #0369a1; border-radius:4px; background:#e0f2fe; color:#172033;">
+                  <ice:outputText value="Blok górny"/>
+                </ice:panelLayout>
+                <ice:panelLayout id="coverageLayoutSecond" layout="absolute"
+                                 style="top:64px; left:36px; padding:8px; border:1px solid #6d28d9; border-radius:4px; background:#ede9fe; color:#172033;">
+                  <ice:outputText value="Blok przesunięty" style="display:block; font-weight:600;"/>
+                  <ice:commandLink id="coverageLayoutAction" value="Akcja układu" action="#{componentsBean.clickCoverageLayout}"/>
+                  <ice:outputText value="Kliknięcia układu: #{componentsBean.coverageLayoutClicks}" style="display:block;"/>
+                </ice:panelLayout>
+              </ice:panelLayout>
+              <ice:panelPositioned id="coveragePositioned" value="#{componentsBean.coverageSeriesRows}"
+                                   var="positionedEntry" disabled="true" style="margin-top:8px;">
+                <ice:panelGroup styleClass="compatibility-positioned-row"
+                                style="display:block; margin:4px 0; padding:6px 8px; border:1px solid #15803d; border-radius:4px; background:#dcfce7; color:#172033;">
+                  <ice:outputText value="Pozycja: #{positionedEntry.label}"/>
+                </ice:panelGroup>
+              </ice:panelPositioned>
+            </section>
+            <section class="compatibility-card">
+              <h2>Przełączane panele</h2>
+              <ice:panelStack id="coverageStack" selectedPanel="#{componentsBean.coverageStackPanel}">
+                <ice:panelGroup id="coverageStackSummary"
+                                style="display:block; padding:8px; border:1px solid #0369a1; border-radius:4px; background:#e0f2fe; color:#172033;">
+                  <ice:outputText value="Podsumowanie stosu" style="display:block; font-weight:600;"/>
+                  <ice:commandLink id="coverageStackOpenDetails" value="Otwórz szczegóły stosu"
+                                   action="#{componentsBean.openCoverageStackDetails}"/>
+                </ice:panelGroup>
+                <ice:panelGroup id="coverageStackDetails"
+                                style="display:block; padding:8px; border:1px solid #6d28d9; border-radius:4px; background:#ede9fe; color:#172033;">
+                  <ice:outputText value="Szczegóły stosu" style="display:block; font-weight:600;"/>
+                  <ice:outputLabel for="coverageStackNote" value="Notatka stosu"/>
+                  <ice:inputText id="coverageStackNote" value="#{componentsBean.coverageStackNote}" required="true"
+                                 requiredMessage="Uzupełnij notatkę stosu." styleClass="compatibility-control"/>
+                  <ice:commandLink id="coverageStackOpenSummary" value="Wróć do podsumowania stosu"
+                                   action="#{componentsBean.openCoverageStackSummary}"/>
+                </ice:panelGroup>
+              </ice:panelStack>
+            </section>
             <section class="compatibility-card compatibility-card-wide">
               <h2>Tabela i panele</h2>
               <ice:panelGroup styleClass="compatibility-table-wrap">
@@ -243,6 +293,33 @@
                   <f:facet name="body"><ice:outputText value="Informacje o użytkowniku"/></f:facet>
                 </ice:panelTooltip>
               </div>
+              <ice:panelBorder id="coverageBorder">
+                <f:facet name="north">
+                  <ice:outputText id="coverageBorderNorth" value="Region północny"
+                                  style="display:block; margin:2px; padding:8px 12px; background:#e0f2fe; border:1px solid #0369a1; border-radius:4px; color:#172033; font-weight:600;"/>
+                </f:facet>
+                <f:facet name="south">
+                  <ice:outputText id="coverageBorderSouth" value="Region południowy"
+                                  style="display:block; margin:2px; padding:8px 12px; background:#fce7f3; border:1px solid #be185d; border-radius:4px; color:#172033; font-weight:600;"/>
+                </f:facet>
+                <f:facet name="west">
+                  <ice:outputText id="coverageBorderWest" value="Region zachodni"
+                                  style="display:block; margin:2px; padding:8px 12px; background:#fef3c7; border:1px solid #a16207; border-radius:4px; color:#172033; font-weight:600;"/>
+                </f:facet>
+                <f:facet name="east">
+                  <ice:outputText id="coverageBorderEast" value="Region wschodni"
+                                  style="display:block; margin:2px; padding:8px 12px; background:#dcfce7; border:1px solid #15803d; border-radius:4px; color:#172033; font-weight:600;"/>
+                </f:facet>
+                <f:facet name="center">
+                  <ice:panelGroup style="display:block; margin:2px; padding:8px 12px; background:#ede9fe; border:1px solid #6d28d9; border-radius:4px; color:#172033;">
+                    <ice:outputText id="coverageBorderCenter" value="Region środkowy"
+                                    style="display:block; margin-bottom:4px; font-weight:600;"/>
+                    <ice:commandLink id="coverageBorderAction" value="Akcja panelu"
+                                     action="#{componentsBean.clickCoverageBorder}"/>
+                    <ice:outputText value="Kliknięcia panelu: #{componentsBean.coverageBorderClicks}" style="display:block; margin-top:4px;"/>
+                  </ice:panelGroup>
+                </f:facet>
+              </ice:panelBorder>
               <ice:panelCollapsible id="coverageCollapsible" expanded="false" toggleOnClick="true">
                 <f:facet name="header"><ice:outputText value="Panel rozwijany"/></f:facet>
                 <ice:outputText value="Treść panelu rozwijanego"/>

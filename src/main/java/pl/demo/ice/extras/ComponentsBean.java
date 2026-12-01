@@ -111,6 +111,41 @@ public class ComponentsBean {
         return item;
     }
 
+    private int coverageBorderClicks;
+
+    public int getCoverageBorderClicks() { return coverageBorderClicks; }
+
+    public String clickCoverageBorder() {
+        coverageBorderClicks++;
+        return null;
+    }
+
+    private int coverageLayoutClicks;
+
+    public int getCoverageLayoutClicks() { return coverageLayoutClicks; }
+
+    public String clickCoverageLayout() {
+        coverageLayoutClicks++;
+        return null;
+    }
+
+    private String coverageStackPanel = "coverageStackSummary";
+    private String coverageStackNote;
+
+    public String getCoverageStackPanel() { return coverageStackPanel; }
+    public String getCoverageStackNote() { return coverageStackNote; }
+    public void setCoverageStackNote(String note) { coverageStackNote = note; }
+
+    public String openCoverageStackDetails() {
+        coverageStackPanel = "coverageStackDetails";
+        return null;
+    }
+
+    public String openCoverageStackSummary() {
+        coverageStackPanel = "coverageStackSummary";
+        return null;
+    }
+
     public String validateCoverageRequired() {
         FacesContext.getCurrentInstance().addMessage(null,
                 new FacesMessage("Pole zostało poprawnie sprawdzone."));

@@ -602,6 +602,51 @@ def main():
                         close_button.click()
                         check(not dialog.is_visible(), "popup closes with PrimeFaces titlebar control")
 
+            stack_summary = page.locator('[id$=":coverageStackSummary"]')
+            stack_details = page.locator('[id$=":coverageStackDetails"]')
+            expect(stack_summary).to_be_visible()
+            expect(stack_details).to_be_hidden()
+            ajax("panelStack opens despite required field in hidden panel",
+                 page.get_by_role("link", name="Otwórz szczegóły stosu"), "Szczegóły stosu")
+            expect(stack_details).to_be_visible()
+            expect(stack_summary).to_be_hidden()
+            close_stack = page.get_by_role("link", name="Wróć do podsumowania stosu")
+            ajax("panelStack validates required field in active panel", close_stack, "Uzupełnij notatkę stosu.")
+            expect(stack_details).to_be_visible()
+            expect(stack_summary).to_be_hidden()
+            page.locator('[id$=":coverageStackNote"]').fill("Notatka zapisana")
+            ajax("panelStack returns after active validation passes", close_stack, "Podsumowanie stosu")
+            expect(stack_summary).to_be_visible()
+            expect(stack_details).to_be_hidden()
+
+            layout = page.locator('[id$=":coverageLayoutFlow"]').bounding_box()
+            first_block = page.locator('[id$=":coverageLayoutFirst"]').bounding_box()
+            second_block = page.locator('[id$=":coverageLayoutSecond"]').bounding_box()
+            check(all((layout, first_block, second_block))
+                  and abs((first_block["x"] - layout["x"]) - 9) < 2
+                  and abs((first_block["y"] - layout["y"]) - 9) < 2
+                  and abs((second_block["x"] - first_block["x"]) - 28) < 2
+                  and abs((second_block["y"] - first_block["y"]) - 56) < 2,
+                  "panelLayout preserves explicit offsets")
+            positioned_rows = page.locator(".compatibility-positioned-row")
+            expect(positioned_rows).to_have_text(["Pozycja: Pierwszy", "Pozycja: Drugi"])
+            check(positioned_rows.nth(0).bounding_box()["y"] < positioned_rows.nth(1).bounding_box()["y"],
+                  "disabled panelPositioned keeps items in list order")
+            ajax("panelLayout inner link uses AJAX", page.get_by_role("link", name="Akcja układu"),
+                 "Kliknięcia układu: 1")
+
+            north, west, center, east, south = (
+                page.locator(f'[id$=":coverageBorder{region}"]').bounding_box()
+                for region in ("North", "West", "Center", "East", "South")
+            )
+            check(all((north, west, center, east, south))
+                  and west["x"] < center["x"] < east["x"]
+                  and north["y"] < min(west["y"], center["y"], east["y"])
+                  and max(west["y"], center["y"], east["y"]) < south["y"],
+                  "panelBorder positions all five regions")
+            ajax("panelBorder inner link uses AJAX", page.get_by_role("link", name="Akcja panelu"),
+                 "Kliknięcia panelu: 1")
+
             collapsible_header = page.get_by_text("Panel rozwijany", exact=True)
             collapsible_content = page.get_by_text("Treść panelu rozwijanego", exact=True)
             expect(collapsible_header).to_be_visible()
@@ -817,6 +862,48 @@ def main():
             page.goto(base_url, wait_until="domcontentloaded")
             open_secondary_flow()
             ajax("cancel report AJAX", page.locator(ACTION_SELECTORS["cancel_report"]), "Użytkownicy")
+
+            goto_coverage()
+            status = page.locator('[id="mainForm:coverageConnectionStatus"]')
+            ready, pending, failed = (
+                status.locator('[id$="_default"]:visible, [id$="_success"]:visible'),
+                status.locator('[id$="_start"]'),
+                status.locator('[id$="_error"]')
+            )
+            expect(ready).to_be_visible()
+            expect(ready).to_have_text("Gotowy")
+            expect(pending).to_be_hidden()
+            expect(failed).to_be_hidden()
+
+            held_requests = []
+
+            def hold_status_request(route):
+                request = route.request
+                fields = parse_qs(request.post_data or "") if request.method == "POST" else {}
+                if fields.get("jakarta.faces.source") == ["mainForm:coverageConnectionAction"]:
+                    held_requests.append(route)
+                else:
+                    route.fallback()
+
+            page.route("**/*", hold_status_request)
+            status_action = page.get_by_role("link", name="Sprawdź połączenie")
+            for fail in (False, True):
+                status_action.click()
+                expect(pending).to_be_visible()
+                expect(pending).to_have_text("Oczekiwanie na odpowiedź")
+                expect(ready).to_be_hidden()
+                check(len(held_requests) == 1, "connection status follows the intercepted AJAX request")
+                request = held_requests.pop()
+                if fail:
+                    request.abort("connectionreset")
+                    expect(failed).to_be_visible()
+                    expect(failed).to_have_text("Błąd połączenia")
+                else:
+                    request.continue_()
+                    expect(ready).to_be_visible()
+                    expect(ready).to_have_text("Gotowy")
+                expect(pending).to_be_hidden()
+            check(True, "connection status shows ready, pending and request failure")
             check(not page_errors, "browser has no JavaScript errors", "; ".join(page_errors))
         except Exception as error:
             failures.append("test execution")

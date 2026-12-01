@@ -14,14 +14,18 @@ import org.openrewrite.Option;
 import pl.demo.ice.rewrite.components.MigrateIcefacesDataPaginator;
 import pl.demo.ice.rewrite.components.MigrateIcefacesRowSelector;
 import pl.demo.ice.rewrite.components.MigrateIcefacesTableSorting;
+import pl.demo.ice.rewrite.components.MigrateAjaxConnectionStatus;
 import pl.demo.ice.rewrite.components.MigrateConfirmation;
 import pl.demo.ice.rewrite.components.MigrateFacesResourceUrlsToLibrary;
 import pl.demo.ice.rewrite.components.MigrateLinkedComponents;
 import pl.demo.ice.rewrite.components.MigrateMenuItems;
 import pl.demo.ice.rewrite.components.MigrateMenuItemsModel;
 import pl.demo.ice.rewrite.components.MigrateOutputResource;
+import pl.demo.ice.rewrite.components.MigratePanelBorder;
 import pl.demo.ice.rewrite.components.MigratePanelDivider;
+import pl.demo.ice.rewrite.components.MigratePanelLayouts;
 import pl.demo.ice.rewrite.components.MigratePanelPopup;
+import pl.demo.ice.rewrite.components.MigratePanelStack;
 import pl.demo.ice.rewrite.components.MigrateTabChangeListener;
 import pl.demo.ice.rewrite.components.MigrateTabChangeMethod;
 import pl.demo.ice.rewrite.components.PartialSubmitSupport;
@@ -83,6 +87,11 @@ public final class IcefacesTagsToPrimeFaces extends Recipe {
             description = "Maps ICEfaces menuItems list expressions to PrimeFaces MenuModel expressions.", required = false)
     public Map<String, String> menuItemsModels = Map.of();
 
+    @Option(displayName = "Migrate connection status as AJAX request status",
+            description = "Opt in only for request indicators. PrimeFaces does not monitor the ICEfaces persistent connection.",
+            required = false)
+    public Boolean migrateAjaxConnectionStatus = false;
+
     public IcefacesTagsToPrimeFaces() {
         this(true);
     }
@@ -107,12 +116,8 @@ public final class IcefacesTagsToPrimeFaces extends Recipe {
             Map.entry("gMapLatLng", "przenieś współrzędne do modelu/obiektu mapy PrimeFaces"),
             Map.entry("gMapLatLngs", "przenieś listę współrzędnych do modelu/obiektu mapy PrimeFaces"),
             Map.entry("gMapMarker", "przenieś znaczniki do modelu mapy PrimeFaces"),
-            Map.entry("outputConnectionStatus", "zastąp własnym wskaźnikiem połączenia; p:poll nie jest równoważny"),
+            Map.entry("outputConnectionStatus", "dla wskaźnika żądań włącz migrateAjaxConnectionStatus; stałe połączenie wymaga osobnego rozwiązania"),
             Map.entry("outputDeclaration", "przenieś deklarację DOCTYPE poza drzewo komponentów XHTML"),
-            Map.entry("panelBorder", "przebuduj regiony north/south/east/west/center w układzie CSS lub komponentach"),
-            Map.entry("panelLayout", "przebuduj pozycjonowanie w układzie CSS/Grid"),
-            Map.entry("panelPositioned", "przenieś pozycjonowanie i iterację do XHTML/CSS oraz ui:repeat"),
-            Map.entry("panelStack", "przebuduj przełączanie paneli; p:tabView ma inną semantykę"),
             Map.entry("portlet", "zastąp kontenerem p:panel lub własnym układem portletu"),
             Map.entry("setEventPhase", "przenieś obsługę do p:ajax i dobierz właściwy cykl przetwarzania JSF"));
     private static final Map<String, String> JSF_AND_RENAMED_EQUIVALENTS = Map.ofEntries(
@@ -187,6 +192,10 @@ public final class IcefacesTagsToPrimeFaces extends Recipe {
         unmappedTags.remove("tabChangeListener");
         unmappedTags.remove("outputResource");
         unmappedTags.remove("menuItems");
+        unmappedTags.remove("panelBorder");
+        unmappedTags.remove("panelLayout");
+        unmappedTags.remove("panelPositioned");
+        unmappedTags.remove("panelStack");
         if (!unmappedTags.equals(MANUAL_MIGRATIONS.keySet())) {
             Set<String> unclassified = new LinkedHashSet<>(unmappedTags);
             unclassified.removeAll(MANUAL_MIGRATIONS.keySet());
@@ -204,6 +213,10 @@ public final class IcefacesTagsToPrimeFaces extends Recipe {
         deferrableTags.add("menuItems");
         deferrableTags.add("panelCollapsible");
         deferrableTags.add("panelDivider");
+        deferrableTags.add("panelBorder");
+        deferrableTags.add("panelLayout");
+        deferrableTags.add("panelStack");
+        deferrableTags.add("panelPositioned");
         deferrableTags.add("menuPopup");
         deferrableTags.add("panelConfirmation");
         if (!deferrableTags.containsAll(tagsMigratedLater)) {
@@ -219,6 +232,14 @@ public final class IcefacesTagsToPrimeFaces extends Recipe {
         List<Recipe> recipes = new java.util.ArrayList<>();
         if (!tagsMigratedLater.contains("panelPopup")) recipes.add(new MigratePanelPopup());
         if (!tagsMigratedLater.contains("panelDivider")) recipes.add(new MigratePanelDivider());
+        if (Boolean.TRUE.equals(migrateAjaxConnectionStatus) && !tagsMigratedLater.contains("outputConnectionStatus")) {
+            recipes.add(new MigrateAjaxConnectionStatus());
+        }
+        if (!tagsMigratedLater.contains("panelBorder")) recipes.add(new MigratePanelBorder());
+        if (!tagsMigratedLater.contains("panelStack")) recipes.add(new MigratePanelStack());
+        boolean layout = !tagsMigratedLater.contains("panelLayout");
+        boolean positioned = !tagsMigratedLater.contains("panelPositioned");
+        if (layout || positioned) recipes.add(new MigratePanelLayouts(layout, positioned));
         if (tagsMigratedLater.contains("panelTooltip")) mappings.remove("panelTooltip");
         recipes.add(new MigrateLinkedComponents("menuPopup", !tagsMigratedLater.contains("menuPopup")));
         if (!tagsMigratedLater.contains("panelTooltip")) recipes.add(new MigrateLinkedComponents("panelTooltip", true));
